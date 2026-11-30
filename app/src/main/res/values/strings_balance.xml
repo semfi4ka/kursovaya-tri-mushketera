@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balance_title">Баланс</string>
+    <string name="balance_demo_total">7,90 Br</string>
+    <string name="balance_more_icon" translatable="false">•••</string>
+    <string name="balance_amount_label">Сумма пополнения</string>
+    <string name="balance_zero_amount">0 Br</string>
+    <string name="balance_amount_hint">От 1 до 750 Br</string>
+    <string name="balance_history">История операций</string>
+    <string name="balance_demo_charge">Отклик · Иллюстрации для игры</string>
+    <string name="balance_demo_charge_amount">−0,10 Br</string>
+    <string name="balance_demo_credit">Пополнение баланса</string>
+    <string name="balance_demo_credit_amount">+8,00 Br</string>
+    <string name="balance_demo_date">27 ноября</string>
+    <string name="balance_view_all">Смотреть все</string>
+    <string name="balance_charge_title">За что вы платите</string>
+    <string name="balance_charge_details">Отклик — это предложение своих услуг заказчику. В примере стоимость отклика списывается с баланса при отправке.</string>
+    <string name="balance_refund_title">Если клиент не посмотрит отклик</string>
+    <string name="balance_refund_details">В примере стоимость отклика возвращается на баланс, если заказчик не открыл его в течение пяти дней.</string>
+    <string name="balance_read_more">Подробнее</string>
+    <string name="balance_payment_method">Карта БЕЛКАРТ</string>
+    <string name="balance_top_up">Пополнить баланс</string>
+</resources>

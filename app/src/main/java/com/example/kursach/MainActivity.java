@@ -58,6 +58,7 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, pageBackCallback);
         findViewById(R.id.navOrders).setOnClickListener(v -> showPage(R.id.navOrders));
         findViewById(R.id.navChats).setOnClickListener(v -> showPage(R.id.navChats));
+        findViewById(R.id.navBalance).setOnClickListener(v -> showPage(R.id.navBalance));
         findViewById(R.id.navSupport).setOnClickListener(v -> showPage(R.id.navSupport));
         findViewById(R.id.supportHelp).setOnClickListener(v ->
                 new HelpSheet().showNow(getSupportFragmentManager(), "support_help"));
@@ -110,6 +111,7 @@ public class MainActivity extends AppCompatActivity {
         }
         findViewById(R.id.orderFeed).setVisibility(showOrders ? View.VISIBLE : View.GONE);
         findViewById(R.id.chatsPage).setVisibility(pageId == R.id.navChats ? View.VISIBLE : View.GONE);
+        findViewById(R.id.balancePage).setVisibility(pageId == R.id.navBalance ? View.VISIBLE : View.GONE);
         findViewById(R.id.supportPage).setVisibility(pageId == R.id.navSupport ? View.VISIBLE : View.GONE);
         activePage = pageId;
         setActiveNavigation(pageId);
