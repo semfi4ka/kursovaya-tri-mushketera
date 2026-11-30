@@ -17,6 +17,10 @@
             android:name=".AboutActivity"
             android:exported="false" />
         <activity
+            android:name=".EmployerRegistrationActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".OrderDetailsActivity"
             android:exported="false" />
         <activity

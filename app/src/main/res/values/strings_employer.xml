@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="employer_registration">Регистрация работодателя</string>
+    <string name="employer_close">Закрыть</string>
+    <string name="employer_phone_title">Ваш номер</string>
+    <string name="employer_country">Беларусь</string>
+    <string name="employer_phone_prefix" translatable="false">+375</string>
+    <string name="employer_phone_hint" translatable="false">(XX) XXX-XX-XX</string>
+    <string name="employer_phone_note">Для регистрации понадобится код из СМС.</string>
+    <string name="employer_phone_next">Далее</string>
+    <string name="employer_specialist_login">Вход для специалистов</string>
+    <string name="employer_specialist_note">Вернуться ко входу для поиска заказов и клиентов.</string>
+    <string name="employer_code_title">Код подтверждения</string>
+    <string name="employer_first_digit">Первая цифра кода</string>
+    <string name="employer_second_digit">Вторая цифра кода</string>
+    <string name="employer_third_digit">Третья цифра кода</string>
+    <string name="employer_fourth_digit">Четвёртая цифра кода</string>
+    <string name="employer_code_note">Введите четыре цифры из СМС. В макете этот шаг можно пропустить.</string>
+    <string name="employer_code_resend">Отправить код ещё раз · 25 сек</string>
+    <string name="employer_code_next">Продолжить</string>
+    <string name="employer_tasks_title">Мои задачи</string>
+    <string name="employer_new_task">Новая задача</string>
+    <string name="employer_plus" translatable="false">+</string>
+    <string name="employer_task_motion">Моушн-дизайн</string>
+    <string name="employer_task_hidden">Задача скрыта</string>
+    <string name="employer_motion_stats">37 просмотров · 5 откликов</string>
+    <string name="employer_task_modeling">3D-моделирование</string>
+    <string name="employer_task_assigned">Выбран исполнитель · Артём</string>
+    <string name="employer_modeling_stats">14 просмотров · 2 отклика</string>
+    <string name="employer_stars" translatable="false">★ ★ ★ ★ ★</string>
+    <string name="employer_task_rating">Оценка 5 из 5</string>
+    <string name="employer_task_illustrations">Иллюстрации для игры</string>
+    <string name="employer_task_open">Идёт поиск исполнителя</string>
+    <string name="employer_illustrations_stats">8 просмотров · 1 отклик</string>
+    <string name="employer_nav_home">Главная</string>
+    <string name="employer_nav_tasks">Задачи</string>
+    <string name="employer_nav_profile">Моё</string>
+</resources>

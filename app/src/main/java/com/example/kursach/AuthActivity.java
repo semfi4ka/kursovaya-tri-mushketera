@@ -80,6 +80,8 @@ public class AuthActivity extends AppCompatActivity {
         registerPassword = findViewById(R.id.registerPassword);
 
         findViewById(R.id.openRegistration).setOnClickListener(view -> showRegistration());
+        findViewById(R.id.openEmployerRegistration).setOnClickListener(view ->
+                startActivity(new Intent(this, EmployerRegistrationActivity.class)));
         findViewById(R.id.openLogin).setOnClickListener(view -> showLogin());
         findViewById(R.id.loginButton).setOnClickListener(view -> validateLoginForm());
         findViewById(R.id.guestButton).setOnClickListener(view -> openGuestMode());

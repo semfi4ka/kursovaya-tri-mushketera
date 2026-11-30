@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="EmployerForm">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingHorizontal">24dp</item>
+        <item name="android:paddingTop">14dp</item>
+        <item name="android:paddingBottom">20dp</item>
+    </style>
+
+    <style name="EmployerTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:textColor">@color/nav_active</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="EmployerNote">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/nav_inactive</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="EmployerButton" parent="AuthPrimaryButton">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">50dp</item>
+        <item name="android:padding">12dp</item>
+    </style>
+
+    <style name="EmployerIconButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:scaleType">centerInside</item>
+    </style>
+
+    <style name="EmployerCodeDigit">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginHorizontal">6dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/employer_code_underline</item>
+        <item name="android:gravity">center</item>
+        <item name="android:importantForAutofill">no</item>
+        <item name="android:inputType">number</item>
+        <item name="android:maxLength">1</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:paddingVertical">8dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/nav_active</item>
+        <item name="android:textSize">24sp</item>
+    </style>
+
+    <style name="EmployerTaskCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/category_tile_dark</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">20dp</item>
+    </style>
+
+    <style name="EmployerTaskTitle" parent="EmployerTitle">
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textSize">23sp</item>
+    </style>
+
+    <style name="EmployerTaskStatus" parent="EmployerNote">
+        <item name="android:layout_marginTop">38dp</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="EmployerTaskMeta" parent="EmployerNote">
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:textColor">#D2D3DD</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+</resources>

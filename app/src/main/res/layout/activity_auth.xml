@@ -113,6 +113,15 @@
                 android:layout_marginTop="10dp"
                 android:text="Войти как гость" />
 
+            <TextView
+                android:id="@+id/openEmployerRegistration"
+                style="@style/AuthSecondaryButton"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:minHeight="54dp"
+                android:padding="12dp"
+                android:text="@string/employer_registration" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
