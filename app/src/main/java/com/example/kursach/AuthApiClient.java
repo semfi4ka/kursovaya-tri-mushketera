@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 
 final class AuthApiClient {
     // Gradle installs an ADB reverse mapping from device localhost to the local API port.
-    private static final String BASE_URL = "http://127.0.0.1:8080";
+    static final String BASE_URL = "http://127.0.0.1:8080";
 
     private AuthApiClient() { }
 

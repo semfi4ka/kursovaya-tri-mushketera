@@ -2,6 +2,12 @@ package com.example.kursach;
 
 import android.os.Bundle;
 import android.content.Intent;
+import android.content.ContentResolver;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
+import android.net.Uri;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
@@ -9,15 +15,28 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.graphics.Typeface;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import java.util.Locale;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
@@ -42,6 +61,16 @@ public class MainActivity extends AppCompatActivity {
     private boolean remoteOnly;
     private boolean onSiteOnly;
     private int activePage;
+    private long userId;
+    private JSONObject loadedProfile;
+    private Bitmap profileBitmap;
+    private boolean profileLoading;
+    private boolean profileLoaded;
+    private boolean clientNotesExpanded;
+    private ImageView profilePhotoView;
+    private ImageButton profilePhotoButton;
+    private final ExecutorService profileExecutor = Executors.newSingleThreadExecutor();
+    private ActivityResultLauncher<String> photoPicker;
     private final OnBackPressedCallback pageBackCallback = new OnBackPressedCallback(false) {
         @Override
         public void handleOnBackPressed() {
@@ -54,12 +83,18 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
+        userId = savedInstanceState == null
+                ? getIntent().getLongExtra("user_id", 0L)
+                : savedInstanceState.getLong("profile_user_id", getIntent().getLongExtra("user_id", 0L));
+        photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), this::onPhotoSelected);
         searchInput = findViewById(R.id.searchInput);
         getOnBackPressedDispatcher().addCallback(this, pageBackCallback);
         findViewById(R.id.navOrders).setOnClickListener(v -> showPage(R.id.navOrders));
         findViewById(R.id.navChats).setOnClickListener(v -> showPage(R.id.navChats));
         findViewById(R.id.navBalance).setOnClickListener(v -> showPage(R.id.navBalance));
+        findViewById(R.id.navProfile).setOnClickListener(v -> showPage(R.id.navProfile));
         findViewById(R.id.navSupport).setOnClickListener(v -> showPage(R.id.navSupport));
+        bindProfileActions();
         findViewById(R.id.supportHelp).setOnClickListener(v ->
                 new HelpSheet().showNow(getSupportFragmentManager(), "support_help"));
         findViewById(R.id.supportAbout).setOnClickListener(v ->
@@ -100,6 +135,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt(ACTIVE_PAGE, activePage);
+        outState.putLong("profile_user_id", userId);
     }
 
     private void showPage(int pageId) {
@@ -112,10 +148,403 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.orderFeed).setVisibility(showOrders ? View.VISIBLE : View.GONE);
         findViewById(R.id.chatsPage).setVisibility(pageId == R.id.navChats ? View.VISIBLE : View.GONE);
         findViewById(R.id.balancePage).setVisibility(pageId == R.id.navBalance ? View.VISIBLE : View.GONE);
+        findViewById(R.id.profilePage).setVisibility(pageId == R.id.navProfile ? View.VISIBLE : View.GONE);
         findViewById(R.id.supportPage).setVisibility(pageId == R.id.navSupport ? View.VISIBLE : View.GONE);
         activePage = pageId;
         setActiveNavigation(pageId);
         pageBackCallback.setEnabled(!showOrders);
+        if (pageId == R.id.navProfile) showProfile();
+    }
+
+    private void bindProfileActions() {
+        profilePhotoView = findViewById(R.id.profilePhoto);
+        profilePhotoButton = findViewById(R.id.profilePhotoButton);
+        profilePhotoButton.setOnClickListener(v -> {
+            if (userId <= 0L) {
+                Toast.makeText(this, "Войдите в аккаунт, чтобы добавить фото", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            photoPicker.launch("image/*");
+        });
+        findViewById(R.id.profileGuestLogin).setOnClickListener(v -> openLoginFromProfile());
+        findViewById(R.id.profileIntroAction).setOnClickListener(v -> showProfileEditor());
+        findViewById(R.id.profileEditName).setOnClickListener(v -> showProfileEditor());
+        findViewById(R.id.profileEditAbout).setOnClickListener(v -> showProfileEditor());
+        findViewById(R.id.profileEditClientNotes).setOnClickListener(v -> showProfileEditor());
+        findViewById(R.id.profileStatistics).setOnClickListener(v ->
+                new AlertDialog.Builder(this)
+                        .setTitle("Моя статистика")
+                        .setMessage("Оценки и отзывы появятся после первых выполненных заказов.")
+                        .setPositiveButton("Понятно", null)
+                        .show());
+        findViewById(R.id.profileShare).setOnClickListener(v -> shareProfile());
+        findViewById(R.id.profileSettings).setOnClickListener(v -> showProfileSettings());
+        findViewById(R.id.profileClientNotesHeader).setOnClickListener(v -> toggleClientNotes());
+    }
+
+    private void showProfile() {
+        boolean signedIn = userId > 0L;
+        findViewById(R.id.profileGuestState).setVisibility(signedIn ? View.GONE : View.VISIBLE);
+        findViewById(R.id.profileSections).setVisibility(signedIn ? View.VISIBLE : View.GONE);
+        if (signedIn && !profileLoaded && !profileLoading) loadProfile();
+    }
+
+    private void loadProfile() {
+        profileLoading = true;
+        ((TextView) findViewById(R.id.profileFullName)).setText("Загрузка анкеты…");
+        profileExecutor.execute(() -> {
+            JSONObject profile = null;
+            Bitmap photo = null;
+            Exception failure = null;
+            try {
+                profile = ProfileApiClient.loadProfile(userId);
+                if (profile.optBoolean("hasPhoto")) {
+                    try {
+                        byte[] imageBytes = ProfileApiClient.loadPhoto(userId);
+                        if (imageBytes != null) {
+                            photo = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+                        }
+                    } catch (IOException ignored) {
+                        // Keep the profile details available even if its photo cannot be fetched.
+                    }
+                }
+            } catch (IOException | JSONException exception) {
+                failure = exception;
+            }
+            JSONObject resultProfile = profile;
+            Bitmap resultPhoto = photo;
+            Exception resultFailure = failure;
+            runOnUiThread(() -> {
+                profileLoading = false;
+                if (isFinishing()) return;
+                if (resultFailure != null || resultProfile == null) {
+                    profileLoaded = false;
+                    ((TextView) findViewById(R.id.profileFullName)).setText("Не удалось загрузить анкету");
+                    Toast.makeText(this, "Проверьте подключение к локальному серверу и откройте анкету ещё раз",
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                loadedProfile = resultProfile;
+                profileBitmap = resultPhoto;
+                profileLoaded = true;
+                renderProfile();
+            });
+        });
+    }
+
+    private void renderProfile() {
+        if (loadedProfile == null) return;
+        String surname = profileText("surname").trim();
+        String firstName = profileText("firstName").trim();
+        String patronymic = profileText("patronymic").trim();
+        String fullName = joinName(surname, firstName, patronymic);
+        ((TextView) findViewById(R.id.profileFullName)).setText(fullName);
+        ((TextView) findViewById(R.id.profileUsername))
+                .setText("@" + loadedProfile.optString("username", ""));
+        ((TextView) findViewById(R.id.profileBirthDate))
+                .setText("Дата рождения · " + formatBirthDate(loadedProfile.optString("birthDate", "")));
+        ((TextView) findViewById(R.id.profilePhone))
+                .setText("Телефон · " + loadedProfile.optString("phone", ""));
+        ((TextView) findViewById(R.id.profileEmail))
+                .setText("Почта · " + loadedProfile.optString("email", ""));
+
+        String about = profileText("about").trim();
+        ((TextView) findViewById(R.id.profileAboutText)).setText(about.isEmpty()
+                ? "Добавьте пару слов о себе, своих навыках и желаемой подработке."
+                : about);
+        String clientNotes = profileText("clientNotes").trim();
+        ((TextView) findViewById(R.id.profileClientNotesText)).setText(clientNotes.isEmpty()
+                ? "Напишите, что поможет заказчику подготовиться к работе с вами."
+                : clientNotes);
+        ((TextView) findViewById(R.id.profileEditClientNotes)).setText(clientNotes.isEmpty()
+                ? "Добавить информацию" : "Изменить информацию");
+
+        if (profileBitmap != null) {
+            profilePhotoView.setImageTintList(null);
+            profilePhotoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            profilePhotoView.setImageBitmap(profileBitmap);
+        } else {
+            profilePhotoView.setImageResource(R.drawable.ic_nav_profile);
+            profilePhotoView.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF9A9AA1));
+            profilePhotoView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        }
+
+        boolean needsProfileDetails = !loadedProfile.optBoolean("hasPhoto") || about.isEmpty();
+        findViewById(R.id.profileIntroCard).setVisibility(needsProfileDetails ? View.VISIBLE : View.GONE);
+        TextView introTitle = findViewById(R.id.profileIntroTitle);
+        TextView introText = findViewById(R.id.profileIntroText);
+        TextView introAction = findViewById(R.id.profileIntroAction);
+        if (!loadedProfile.optBoolean("hasPhoto")) {
+            introTitle.setText("Добавьте фото и расскажите о себе");
+            introText.setText("Заказчикам будет проще узнать вас и выбрать для подработки.");
+            introAction.setText("Заполнить анкету");
+        } else {
+            introTitle.setText("Расскажите о себе");
+            introText.setText("Добавьте навыки и укажите, какую подработку вы ищете.");
+            introAction.setText("Добавить информацию");
+        }
+    }
+
+    private String joinName(String surname, String firstName, String patronymic) {
+        StringBuilder name = new StringBuilder();
+        if (!surname.isEmpty()) name.append(surname);
+        if (!firstName.isEmpty()) {
+            if (name.length() > 0) name.append(' ');
+            name.append(firstName);
+        }
+        if (!patronymic.isEmpty()) {
+            if (name.length() > 0) name.append(' ');
+            name.append(patronymic);
+        }
+        return name.toString();
+    }
+
+    private String profileText(String key) {
+        if (loadedProfile == null || loadedProfile.isNull(key)) return "";
+        return loadedProfile.optString(key, "");
+    }
+
+    private String formatBirthDate(String value) {
+        if (value == null || value.length() < 10) return "Не указана";
+        return value.substring(8, 10) + "." + value.substring(5, 7) + "." + value.substring(0, 4);
+    }
+
+    private void toggleClientNotes() {
+        clientNotesExpanded = !clientNotesExpanded;
+        findViewById(R.id.profileClientNotesBody)
+                .setVisibility(clientNotesExpanded ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.profileClientNotesToggle))
+                .setText(clientNotesExpanded ? "−" : "＋");
+        findViewById(R.id.profileClientNotesHeader).setContentDescription(
+                clientNotesExpanded ? "Свернуть информацию для заказчика" : "Развернуть информацию для заказчика");
+    }
+
+    private void showProfileSettings() {
+        if (userId <= 0L) {
+            openLoginFromProfile();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Настройки анкеты")
+                .setItems(new String[]{"Редактировать анкету", "Выйти из аккаунта"}, (dialog, index) -> {
+                    if (index == 0) showProfileEditor();
+                    else openLoginFromProfile();
+                })
+                .show();
+    }
+
+    private void openLoginFromProfile() {
+        startActivity(new Intent(this, AuthActivity.class));
+        finish();
+    }
+
+    private void shareProfile() {
+        if (loadedProfile == null) return;
+        String fullName = joinName(loadedProfile.optString("surname", ""),
+                loadedProfile.optString("firstName", ""), loadedProfile.optString("patronymic", ""));
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_TEXT, fullName + " — анкета исполнителя в приложении «Подработка»");
+        startActivity(Intent.createChooser(share, "Поделиться анкетой"));
+    }
+
+    private void showProfileEditor() {
+        if (userId <= 0L) {
+            openLoginFromProfile();
+            return;
+        }
+        if (!profileLoaded || loadedProfile == null) {
+            Toast.makeText(this, "Сначала дождитесь загрузки анкеты", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        View editor = LayoutInflater.from(this).inflate(R.layout.dialog_profile_edit, null, false);
+        EditText surname = editor.findViewById(R.id.profileEditSurname);
+        EditText firstName = editor.findViewById(R.id.profileEditFirstName);
+        EditText patronymic = editor.findViewById(R.id.profileEditPatronymic);
+        EditText about = editor.findViewById(R.id.profileEditAbout);
+        EditText clientNotes = editor.findViewById(R.id.profileEditClientNotes);
+        surname.setText(profileText("surname"));
+        firstName.setText(profileText("firstName"));
+        patronymic.setText(profileText("patronymic"));
+        about.setText(profileText("about"));
+        clientNotes.setText(profileText("clientNotes"));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Редактировать анкету")
+                .setView(editor)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Сохранить", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            String surnameValue = surname.getText().toString().trim();
+            String firstNameValue = firstName.getText().toString().trim();
+            if (surnameValue.isEmpty()) {
+                surname.setError("Введите фамилию");
+                surname.requestFocus();
+                return;
+            }
+            if (firstNameValue.isEmpty()) {
+                firstName.setError("Введите имя");
+                firstName.requestFocus();
+                return;
+            }
+            JSONObject update = new JSONObject();
+            try {
+                update.put("surname", surnameValue);
+                update.put("firstName", firstNameValue);
+                update.put("patronymic", patronymic.getText().toString().trim());
+                update.put("about", about.getText().toString().trim());
+                update.put("clientNotes", clientNotes.getText().toString().trim());
+            } catch (JSONException exception) {
+                Toast.makeText(this, "Не удалось подготовить изменения", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            button.setEnabled(false);
+            profileExecutor.execute(() -> {
+                Exception failure = null;
+                try {
+                    ProfileApiClient.saveProfile(userId, update);
+                } catch (IOException exception) {
+                    failure = exception;
+                }
+                Exception resultFailure = failure;
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    button.setEnabled(true);
+                    if (resultFailure != null) {
+                        Toast.makeText(this, resultFailure.getMessage() == null
+                                ? "Не удалось сохранить анкету" : resultFailure.getMessage(), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    loadedProfile = updateProfileJson(loadedProfile, update);
+                    renderProfile();
+                    dialog.dismiss();
+                    Toast.makeText(this, "Анкета сохранена", Toast.LENGTH_SHORT).show();
+                });
+            });
+        }));
+        dialog.show();
+    }
+
+    private JSONObject updateProfileJson(JSONObject profile, JSONObject update) {
+        try {
+            profile.put("surname", update.getString("surname"));
+            profile.put("firstName", update.getString("firstName"));
+            profile.put("patronymic", update.getString("patronymic"));
+            profile.put("about", update.getString("about"));
+            profile.put("clientNotes", update.getString("clientNotes"));
+        } catch (JSONException ignored) { }
+        return profile;
+    }
+
+    private void onPhotoSelected(Uri uri) {
+        if (uri == null) return;
+        profilePhotoButton.setEnabled(false);
+        profilePhotoButton.setAlpha(0.6f);
+        profileExecutor.execute(() -> {
+            Exception failure = null;
+            byte[] photoBytes = null;
+            Bitmap newPhoto = null;
+            try {
+                photoBytes = readProfilePhoto(uri);
+                ProfileApiClient.savePhoto(userId, photoBytes);
+                newPhoto = BitmapFactory.decodeByteArray(photoBytes, 0, photoBytes.length);
+            } catch (IOException exception) {
+                failure = exception;
+            }
+            byte[] resultBytes = photoBytes;
+            Bitmap resultPhoto = newPhoto;
+            Exception resultFailure = failure;
+            runOnUiThread(() -> {
+                profilePhotoButton.setEnabled(true);
+                profilePhotoButton.setAlpha(1f);
+                if (isFinishing()) return;
+                if (resultFailure != null || resultPhoto == null) {
+                    String message = resultFailure == null ? "Не удалось обработать это изображение"
+                            : (resultFailure.getMessage() == null ? "Не удалось сохранить фото" : resultFailure.getMessage());
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                profileBitmap = resultPhoto;
+                profilePhotoView.setImageTintList(null);
+                profilePhotoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                profilePhotoView.setImageBitmap(profileBitmap);
+                try {
+                    loadedProfile.put("hasPhoto", resultBytes != null && resultBytes.length > 0);
+                } catch (JSONException ignored) { }
+                renderProfile();
+                Toast.makeText(this, "Фото сохранено в анкете", Toast.LENGTH_SHORT).show();
+            });
+        });
+    }
+
+    private byte[] readProfilePhoto(Uri uri) throws IOException {
+        ContentResolver resolver = getContentResolver();
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream input = resolver.openInputStream(uri)) {
+            if (input == null) throw new IOException("Не удалось открыть выбранное фото");
+            BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new IOException("Выберите изображение в формате JPEG, PNG или WebP");
+        }
+        int sampleSize = 1;
+        while (Math.max(bounds.outWidth, bounds.outHeight) / sampleSize > 1440) sampleSize *= 2;
+        BitmapFactory.Options decodeOptions = new BitmapFactory.Options();
+        decodeOptions.inSampleSize = sampleSize;
+        Bitmap bitmap;
+        try (InputStream input = resolver.openInputStream(uri)) {
+            if (input == null) throw new IOException("Не удалось открыть выбранное фото");
+            bitmap = BitmapFactory.decodeStream(input, null, decodeOptions);
+        }
+        if (bitmap == null) throw new IOException("Не удалось обработать это изображение");
+
+        int orientation = ExifInterface.ORIENTATION_NORMAL;
+        try (InputStream input = resolver.openInputStream(uri)) {
+            if (input != null) orientation = new ExifInterface(input)
+                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        }
+        Matrix transform = new Matrix();
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: transform.setScale(-1f, 1f); break;
+            case ExifInterface.ORIENTATION_ROTATE_180: transform.setRotate(180f); break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                transform.setRotate(180f);
+                transform.postScale(-1f, 1f);
+                break;
+            case ExifInterface.ORIENTATION_TRANSPOSE:
+                transform.setRotate(90f);
+                transform.postScale(-1f, 1f);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_90: transform.setRotate(90f); break;
+            case ExifInterface.ORIENTATION_TRANSVERSE:
+                transform.setRotate(-90f);
+                transform.postScale(-1f, 1f);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_270: transform.setRotate(-90f); break;
+            default: break;
+        }
+        if (!transform.isIdentity()) {
+            Bitmap oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), transform, true);
+            if (oriented != bitmap) bitmap.recycle();
+            bitmap = oriented;
+        }
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int quality = 86;
+        do {
+            output.reset();
+            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output);
+            quality -= 8;
+        } while (output.size() > 5 * 1024 * 1024 && quality >= 62);
+        bitmap.recycle();
+        if (output.size() > 5 * 1024 * 1024) {
+            throw new IOException("Фото слишком большое. Выберите другое изображение");
+        }
+        return output.toByteArray();
     }
 
     private void setActiveNavigation(int activeItemId) {
@@ -280,5 +709,11 @@ public class MainActivity extends AppCompatActivity {
         }
         emptyState.setVisibility(visibleCount == 0 ? View.VISIBLE : View.GONE);
         emptyState.bringToFront();
+    }
+
+    @Override
+    protected void onDestroy() {
+        profileExecutor.shutdownNow();
+        super.onDestroy();
     }
 }
