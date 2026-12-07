@@ -17,11 +17,14 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        google {
+            content {
+                excludeGroupByRegex("org\\.maplibre(\\..*)?")
+            }
+        }
         mavenCentral()
     }
 }
 
 rootProject.name = "Kursach"
 include(":app")
- 

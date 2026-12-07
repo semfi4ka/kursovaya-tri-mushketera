@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="order_map_title">Заказы на карте</string>
+    <string name="order_map_overview">Обзор</string>
+    <string name="order_map_reset">Вернуть обзор Беларуси</string>
+    <string name="order_map_zoom_in">Приблизить карту</string>
+    <string name="order_map_zoom_out">Отдалить карту</string>
+    <string name="order_map_unavailable">Карта не загрузилась. Нажмите, чтобы повторить.</string>
+    <string name="order_map_hint">Метки показывают примерное расположение заказов</string>
+    <string name="order_map_empty">Измените запрос или сбросьте фильтры, чтобы увидеть заказы с указанным городом.</string>
+    <string name="order_map_attribution">OpenFreeMap · © OpenMapTiles · © OpenStreetMap</string>
+    <string name="order_map_result_count">Найдено %d</string>
+</resources>

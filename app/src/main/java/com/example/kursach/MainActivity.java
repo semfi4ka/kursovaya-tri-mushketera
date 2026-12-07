@@ -6,6 +6,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewStub;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -27,14 +28,20 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import org.maplibre.android.MapLibre;
+
 public class MainActivity extends AppCompatActivity {
     private static final String[] CITIES = {"Любой город", "Минск", "Витебск", "Гомель", "Брест"};
     private static final String ACTIVE_PAGE = "active_page";
+    private static final String MAP_OPEN = "map_open";
+    private static final String MAP_VIEW_STATE = "map_view_state";
     private EditText searchInput;
     private LinearLayout orderCards;
     private View emptyState;
     private View mapContent;
-    private View[] mapMarkers;
+    private OrderMapView orderMap;
+    private TextView mapHint;
+    private TextView mapSummary;
     private boolean mapMode;
     private String selectedCity = "";
     private int minPrice;
@@ -69,14 +76,12 @@ public class MainActivity extends AppCompatActivity {
         orderCards = findViewById(R.id.orderCards);
         emptyState = findViewById(R.id.emptyState);
         mapContent = findViewById(R.id.mapContent);
-        mapMarkers = new View[]{findViewById(R.id.mapMarker0), findViewById(R.id.mapMarker1),
-                findViewById(R.id.mapMarker2), findViewById(R.id.mapMarker3),
-                findViewById(R.id.mapMarker4), findViewById(R.id.mapMarker5)};
+        mapHint = findViewById(R.id.mapHint);
+        mapSummary = findViewById(R.id.mapSummary);
         findViewById(R.id.listTab).setOnClickListener(v -> setMapMode(false));
         findViewById(R.id.mapTab).setOnClickListener(v -> setMapMode(true));
-        for (int i = 0; i < mapMarkers.length; i++) {
+        for (int i = 0; i < orderCards.getChildCount(); i++) {
             final int orderIndex = i;
-            mapMarkers[i].setOnClickListener(v -> openOrderDetails(orderIndex));
             View card = orderCards.getChildAt(i);
             card.setOnClickListener(v -> openOrderDetails(orderIndex));
         }
@@ -88,7 +93,9 @@ public class MainActivity extends AppCompatActivity {
             @Override public void afterTextChanged(Editable s) { }
         });
         findViewById(R.id.filterButton).setOnClickListener(v -> showFilters());
-        applyFilters();
+        boolean restoreMap = savedInstanceState != null && savedInstanceState.getBoolean(MAP_OPEN);
+        if (restoreMap) prepareMap(savedInstanceState.getBundle(MAP_VIEW_STATE));
+        setMapMode(restoreMap);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
@@ -100,6 +107,34 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt(ACTIVE_PAGE, activePage);
+        outState.putBoolean(MAP_OPEN, mapMode);
+        if (orderMap != null) {
+            Bundle mapState = new Bundle();
+            orderMap.onSaveInstanceState(mapState);
+            outState.putBundle(MAP_VIEW_STATE, mapState);
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (orderMap != null) orderMap.onLowMemory();
+    }
+
+    private void prepareMap(Bundle mapState) {
+        if (orderMap != null) return;
+        MapLibre.getInstance(this);
+        ViewStub stub = findViewById(R.id.orderMapStub);
+        orderMap = (OrderMapView) stub.inflate();
+        orderMap.onCreate(mapState);
+        getLifecycle().addObserver(orderMap);
+        View mapUnavailable = findViewById(R.id.mapUnavailable);
+        mapUnavailable.setOnClickListener(view -> orderMap.loadMap());
+        findViewById(R.id.mapOverview).setOnClickListener(view -> orderMap.resetCamera());
+        findViewById(R.id.mapZoomIn).setOnClickListener(view -> orderMap.zoomBy(1));
+        findViewById(R.id.mapZoomOut).setOnClickListener(view -> orderMap.zoomBy(-1));
+        orderMap.showOrders(this::openOrderDetails, failed ->
+                mapUnavailable.setVisibility(failed ? View.VISIBLE : View.GONE), mapState != null);
     }
 
     private void showPage(int pageId) {
@@ -132,7 +167,9 @@ public class MainActivity extends AppCompatActivity {
     private void setMapMode(boolean showMap) {
         mapMode = showMap;
         orderCards.setVisibility(showMap ? View.GONE : View.VISIBLE);
+        findViewById(R.id.orderCategories).setVisibility(showMap ? View.GONE : View.VISIBLE);
         mapContent.setVisibility(showMap ? View.VISIBLE : View.GONE);
+        if (showMap) prepareMap(null);
         TextView listTab = findViewById(R.id.listTab);
         TextView mapTab = findViewById(R.id.mapTab);
         listTab.setBackgroundResource(showMap
@@ -143,6 +180,7 @@ public class MainActivity extends AppCompatActivity {
         mapTab.setTextColor(getColor(showMap ? R.color.nav_active : R.color.nav_inactive));
         listTab.setTypeface(null, showMap ? Typeface.NORMAL : Typeface.BOLD);
         mapTab.setTypeface(null, showMap ? Typeface.BOLD : Typeface.NORMAL);
+        applyFilters();
     }
 
     private void openOrderDetails(int orderIndex) {
@@ -261,6 +299,7 @@ public class MainActivity extends AppCompatActivity {
         String query = searchInput.getText().toString().trim().toLowerCase(Locale.ROOT);
         Pattern pricePattern = Pattern.compile("\\d+");
         int visibleCount = 0;
+        int visibleMarkers = 0;
         for (int i = 0; i < orderCards.getChildCount(); i++) {
             View card = orderCards.getChildAt(i);
             String text = String.valueOf(card.getTag()).toLowerCase(Locale.ROOT);
@@ -275,10 +314,15 @@ public class MainActivity extends AppCompatActivity {
                     && (maxPrice == 0 || price <= maxPrice)
                     && matchesWorkMode;
             card.setVisibility(matches ? View.VISIBLE : View.GONE);
-            if (i < mapMarkers.length) mapMarkers[i].setVisibility(matches ? View.VISIBLE : View.GONE);
+            if (orderMap != null && orderMap.setOrderVisible(i, matches)) visibleMarkers++;
             if (matches) visibleCount++;
         }
-        emptyState.setVisibility(visibleCount == 0 ? View.VISIBLE : View.GONE);
+        emptyState.setVisibility(!mapMode && visibleCount == 0 ? View.VISIBLE : View.GONE);
+        if (orderMap != null) {
+            orderMap.renderOrders();
+            mapSummary.setText(getString(R.string.order_map_result_count, visibleMarkers));
+            mapHint.setText(visibleMarkers == 0 ? R.string.order_map_empty : R.string.order_map_hint);
+        }
         emptyState.bringToFront();
     }
 }
