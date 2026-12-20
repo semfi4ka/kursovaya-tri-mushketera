@@ -5,7 +5,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
@@ -28,11 +27,11 @@ import org.maplibre.geojson.FeatureCollection;
 import org.maplibre.geojson.Point;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
+import java.util.function.LongConsumer;
 
-import static org.maplibre.android.style.expressions.Expression.concat;
 import static org.maplibre.android.style.expressions.Expression.get;
 import static org.maplibre.android.style.expressions.Expression.has;
 import static org.maplibre.android.style.expressions.Expression.literal;
@@ -43,27 +42,23 @@ import static org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import static org.maplibre.android.style.layers.PropertyFactory.iconAnchor;
 import static org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement;
 import static org.maplibre.android.style.layers.PropertyFactory.iconImage;
+import static org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap;
+import static org.maplibre.android.style.layers.PropertyFactory.textColor;
+import static org.maplibre.android.style.layers.PropertyFactory.textField;
+import static org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement;
+import static org.maplibre.android.style.layers.PropertyFactory.textSize;
 
 public class OrderMapView extends MapView implements DefaultLifecycleObserver {
     private static final String MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
     private static final String ORDERS_SOURCE = "order-points";
     private static final String ORDERS_LAYER = "order-pins";
     private static final String POINT_COUNT = "point_count";
-    private static final String CLUSTER_IMAGE = "order-cluster-";
+    private static final String CLUSTER_IMAGE = "order-cluster";
     private static final String PIN_IMAGE = "order-pin";
-    private static final String ORDER_INDEX = "order-index";
+    private static final String ORDER_ID = "order-id";
     private static final CameraPosition OVERVIEW = new CameraPosition.Builder()
             .target(new LatLng(53.55, 27.45)).zoom(5).build();
-    private static final Point[] ORDER_POINTS = {
-            Point.fromLngLat(30.2049, 55.1904),
-            Point.fromLngLat(27.5676, 53.9184),
-            Point.fromLngLat(30.9754, 52.4345),
-            null,
-            Point.fromLngLat(27.5435, 53.8919),
-            Point.fromLngLat(23.7341, 52.0976)
-    };
-
-    private final boolean[] visibleOrders = new boolean[ORDER_POINTS.length];
+    private List<Feature> orderMarkers = Collections.emptyList();
     private MapLibreMap map;
     private GeoJsonSource markerSource;
     private Consumer<Boolean> onLoadFailure;
@@ -72,7 +67,7 @@ public class OrderMapView extends MapView implements DefaultLifecycleObserver {
         super(context, attrs);
     }
 
-    void showOrders(IntConsumer openOrder, Consumer<Boolean> onLoadFailure, boolean restoreCamera) {
+    void showOrders(LongConsumer openOrder, Consumer<Boolean> onLoadFailure, boolean restoreCamera) {
         this.onLoadFailure = onLoadFailure;
         addOnDidFailLoadingMapListener(message -> onLoadFailure.accept(true));
         getMapAsync(readyMap -> {
@@ -90,7 +85,7 @@ public class OrderMapView extends MapView implements DefaultLifecycleObserver {
                     map.animateCamera(CameraUpdateFactory.newLatLngZoom(
                             new LatLng(center.latitude(), center.longitude()), zoom), 350);
                 } else {
-                    openOrder.accept(marker.getNumberProperty(ORDER_INDEX).intValue());
+                    openOrder.accept(Long.parseLong(marker.getStringProperty(ORDER_ID)));
                 }
                 return true;
             });
@@ -104,19 +99,18 @@ public class OrderMapView extends MapView implements DefaultLifecycleObserver {
         onLoadFailure.accept(false);
         map.setStyle(MAP_STYLE, style -> {
             style.addImage(PIN_IMAGE, createPinBitmap());
-            for (int count = 2; count <= ORDER_POINTS.length; count++) {
-                style.addImage(CLUSTER_IMAGE + count, createClusterBitmap(count));
-            }
+            style.addImage(CLUSTER_IMAGE, createClusterBitmap());
             markerSource = new GeoJsonSource(ORDERS_SOURCE, new GeoJsonOptions()
                     .withCluster(true).withClusterRadius(42).withClusterMaxZoom(12));
             style.addSource(markerSource);
             Expression isCluster = has(POINT_COUNT);
             style.addLayer(new SymbolLayer(ORDERS_LAYER, ORDERS_SOURCE).withProperties(
-                    iconImage(switchCase(isCluster, concat(literal(CLUSTER_IMAGE),
-                            Expression.toString(get(POINT_COUNT))), literal(PIN_IMAGE))),
+                    iconImage(switchCase(isCluster, literal(CLUSTER_IMAGE), literal(PIN_IMAGE))),
                     iconAnchor(switchCase(isCluster, literal(ICON_ANCHOR_CENTER),
                             literal(ICON_ANCHOR_BOTTOM))),
-                    iconAllowOverlap(true), iconIgnorePlacement(true)));
+                    iconAllowOverlap(true), iconIgnorePlacement(true),
+                    textField(switchCase(isCluster, Expression.toString(get(POINT_COUNT)), literal(""))),
+                    textColor(Color.WHITE), textSize(13f), textAllowOverlap(true), textIgnorePlacement(true)));
             renderOrders();
         });
     }
@@ -138,7 +132,7 @@ public class OrderMapView extends MapView implements DefaultLifecycleObserver {
         return bitmap;
     }
 
-    private Bitmap createClusterBitmap(int count) {
+    private Bitmap createClusterBitmap() {
         float density = getResources().getDisplayMetrics().density;
         int size = Math.round(38 * density);
         float center = size / 2f;
@@ -149,31 +143,24 @@ public class OrderMapView extends MapView implements DefaultLifecycleObserver {
         canvas.drawCircle(center, center, center, paint);
         paint.setColor(Color.rgb(67, 87, 173));
         canvas.drawCircle(center, center, center - 2 * density, paint);
-        paint.setColor(Color.WHITE);
-        paint.setTypeface(Typeface.DEFAULT_BOLD);
-        paint.setTextSize(15 * density);
-        paint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(Integer.toString(count), center,
-                center - (paint.ascent() + paint.descent()) / 2, paint);
         return bitmap;
     }
 
-    boolean setOrderVisible(int orderIndex, boolean visible) {
-        if (orderIndex >= ORDER_POINTS.length || ORDER_POINTS[orderIndex] == null) return false;
-        visibleOrders[orderIndex] = visible;
-        return visible;
+    int setOrders(List<Order> orders) {
+        orderMarkers = new ArrayList<>();
+        for (Order order : orders) {
+            if (!order.hasCoordinates()) continue;
+            Feature marker = Feature.fromGeometry(Point.fromLngLat(order.longitude, order.latitude));
+            marker.addStringProperty(ORDER_ID, Long.toString(order.id));
+            orderMarkers.add(marker);
+        }
+        renderOrders();
+        return orderMarkers.size();
     }
 
-    void renderOrders() {
+    private void renderOrders() {
         if (markerSource == null) return;
-        List<Feature> markers = new ArrayList<>();
-        for (int i = 0; i < ORDER_POINTS.length; i++) {
-            if (!visibleOrders[i]) continue;
-            Feature marker = Feature.fromGeometry(ORDER_POINTS[i]);
-            marker.addNumberProperty(ORDER_INDEX, i);
-            markers.add(marker);
-        }
-        markerSource.setGeoJson(FeatureCollection.fromFeatures(markers));
+        markerSource.setGeoJson(FeatureCollection.fromFeatures(orderMarkers));
     }
 
     @Override

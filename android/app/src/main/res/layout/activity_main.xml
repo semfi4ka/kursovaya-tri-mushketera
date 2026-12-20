@@ -126,20 +126,25 @@
                     android:textSize="30sp" />
             </LinearLayout>
 
+            <TextView
+                android:id="@+id/ordersStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="24dp"
+                android:layout_marginTop="28dp"
+                android:accessibilityLiveRegion="polite"
+                android:gravity="center"
+                android:textColor="#77777F"
+                android:textSize="16sp"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/orderCards"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingHorizontal="12dp"
-                android:paddingTop="18dp">
-                <include layout="@layout/item_order" />
-                <include layout="@layout/item_order_second" />
-                <include layout="@layout/item_order_third" />
-                <include layout="@layout/item_order_fourth" />
-                <include layout="@layout/item_order_fifth" />
-                <include layout="@layout/item_order_sixth" />
-            </LinearLayout>
+                android:paddingTop="18dp" />
 
             <include
                 android:id="@+id/mapContent"
@@ -148,18 +153,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="12dp"
                 android:layout_marginTop="16dp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/emptyState"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="24dp"
-                android:layout_marginTop="28dp"
-                android:gravity="center"
-                android:text="Ничего не найдено\nИзмени запрос или сбрось фильтры"
-                android:textColor="#77777F"
-                android:textSize="16sp"
                 android:visibility="gone" />
         </LinearLayout>
     </ScrollView>

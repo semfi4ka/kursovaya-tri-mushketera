@@ -8,8 +8,11 @@ import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.media.ExifInterface;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.util.LruCache;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewStub;
@@ -27,14 +30,17 @@ import android.graphics.Typeface;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
-import java.util.Locale;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -50,23 +56,38 @@ import androidx.core.view.WindowInsetsCompat;
 import org.maplibre.android.MapLibre;
 
 public class MainActivity extends AppCompatActivity {
-    private static final String[] CITIES = {"Любой город", "Минск", "Витебск", "Гомель", "Брест"};
     private static final String ACTIVE_PAGE = "active_page";
     private static final String MAP_OPEN = "map_open";
     private static final String MAP_VIEW_STATE = "map_view_state";
     private EditText searchInput;
     private LinearLayout orderCards;
-    private View emptyState;
+    private TextView ordersStatus;
     private View mapContent;
     private OrderMapView orderMap;
     private TextView mapHint;
     private TextView mapSummary;
     private boolean mapMode;
     private String selectedCity = "";
-    private int minPrice;
-    private int maxPrice;
+    private int minPrice = -1;
+    private int maxPrice = -1;
     private boolean remoteOnly;
     private boolean onSiteOnly;
+    private List<Order> orders = Collections.emptyList();
+    private boolean loadingCities;
+    private boolean ordersLoaded;
+    private int orderRequest;
+    private Future<?> ordersCall;
+    private Future<?> imageCall;
+    private final Handler orderHandler = new Handler(Looper.getMainLooper());
+    private final Runnable loadOrders = this::loadOrders;
+    private final ExecutorService ordersExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService imagesExecutor = Executors.newSingleThreadExecutor();
+    private final LruCache<Long, Bitmap> orderImages = new LruCache<Long, Bitmap>(12 * 1024 * 1024) {
+        @Override
+        protected int sizeOf(Long key, Bitmap bitmap) {
+            return bitmap.getByteCount();
+        }
+    };
     private int activePage;
     private long userId;
     private JSONObject loadedProfile;
@@ -93,6 +114,13 @@ public class MainActivity extends AppCompatActivity {
         userId = savedInstanceState == null
                 ? getIntent().getLongExtra("user_id", 0L)
                 : savedInstanceState.getLong("profile_user_id", getIntent().getLongExtra("user_id", 0L));
+        if (savedInstanceState != null) {
+            selectedCity = savedInstanceState.getString("order_city", "");
+            minPrice = savedInstanceState.getInt("order_min_price", -1);
+            maxPrice = savedInstanceState.getInt("order_max_price", -1);
+            remoteOnly = savedInstanceState.getBoolean("order_remote");
+            onSiteOnly = savedInstanceState.getBoolean("order_on_site");
+        }
         photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), this::onPhotoSelected);
         searchInput = findViewById(R.id.searchInput);
         getOnBackPressedDispatcher().addCallback(this, pageBackCallback);
@@ -109,28 +137,24 @@ public class MainActivity extends AppCompatActivity {
         showPage(savedInstanceState == null ? R.id.navOrders
                 : savedInstanceState.getInt(ACTIVE_PAGE, R.id.navOrders));
         orderCards = findViewById(R.id.orderCards);
-        emptyState = findViewById(R.id.emptyState);
+        ordersStatus = findViewById(R.id.ordersStatus);
         mapContent = findViewById(R.id.mapContent);
         mapHint = findViewById(R.id.mapHint);
         mapSummary = findViewById(R.id.mapSummary);
         findViewById(R.id.listTab).setOnClickListener(v -> setMapMode(false));
         findViewById(R.id.mapTab).setOnClickListener(v -> setMapMode(true));
-        for (int i = 0; i < orderCards.getChildCount(); i++) {
-            final int orderIndex = i;
-            View card = orderCards.getChildAt(i);
-            card.setOnClickListener(v -> openOrderDetails(orderIndex));
-        }
         searchInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                applyFilters();
+                scheduleOrders(300);
             }
             @Override public void afterTextChanged(Editable s) { }
         });
-        findViewById(R.id.filterButton).setOnClickListener(v -> showFilters());
+        findViewById(R.id.filterButton).setOnClickListener(v -> loadFilterCities());
         boolean restoreMap = savedInstanceState != null && savedInstanceState.getBoolean(MAP_OPEN);
         if (restoreMap) prepareMap(savedInstanceState.getBundle(MAP_VIEW_STATE));
         setMapMode(restoreMap);
+        scheduleOrders(0);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
@@ -144,6 +168,11 @@ public class MainActivity extends AppCompatActivity {
         outState.putInt(ACTIVE_PAGE, activePage);
         outState.putLong("profile_user_id", userId);
         outState.putBoolean(MAP_OPEN, mapMode);
+        outState.putString("order_city", selectedCity);
+        outState.putInt("order_min_price", minPrice);
+        outState.putInt("order_max_price", maxPrice);
+        outState.putBoolean("order_remote", remoteOnly);
+        outState.putBoolean("order_on_site", onSiteOnly);
         if (orderMap != null) {
             Bundle mapState = new Bundle();
             orderMap.onSaveInstanceState(mapState);
@@ -171,6 +200,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.mapZoomOut).setOnClickListener(view -> orderMap.zoomBy(-1));
         orderMap.showOrders(this::openOrderDetails, failed ->
                 mapUnavailable.setVisibility(failed ? View.VISIBLE : View.GONE), mapState != null);
+        updateMapOrders();
     }
 
     private void showPage(int pageId) {
@@ -609,39 +639,38 @@ public class MainActivity extends AppCompatActivity {
         mapTab.setTextColor(getColor(showMap ? R.color.nav_active : R.color.nav_inactive));
         listTab.setTypeface(null, showMap ? Typeface.NORMAL : Typeface.BOLD);
         mapTab.setTypeface(null, showMap ? Typeface.BOLD : Typeface.NORMAL);
-        applyFilters();
     }
 
-    private void openOrderDetails(int orderIndex) {
-        View card = orderCards.getChildAt(orderIndex);
-        if (!(card instanceof LinearLayout) || card.getVisibility() != View.VISIBLE) return;
-        LinearLayout cardContent = (LinearLayout) card;
-        String date = ((TextView) cardContent.getChildAt(0)).getText().toString();
-        String title = ((TextView) cardContent.getChildAt(1)).getText().toString();
-        String description = ((TextView) cardContent.getChildAt(2)).getText().toString();
-        String tag = String.valueOf(card.getTag()).toLowerCase(Locale.ROOT);
-        Matcher priceMatcher = Pattern.compile("\\d+").matcher(tag);
-        String payout = priceMatcher.find() ? priceMatcher.group() + " Br" : "Не указана";
-        String city = "Город не указан";
-        for (int i = 1; i < CITIES.length; i++) {
-            if (tag.contains(CITIES[i].toLowerCase(Locale.ROOT))) {
-                city = CITIES[i];
-                break;
-            }
-        }
-        String workMode = tag.contains("дистанц") || tag.contains("удалён")
-                || tag.contains("удаленно") ? "Дистанционно" : "На месте";
+    private void openOrderDetails(long orderId) {
         Intent intent = new Intent(this, OrderDetailsActivity.class);
-        intent.putExtra(OrderDetailsActivity.EXTRA_DATE, date);
-        intent.putExtra(OrderDetailsActivity.EXTRA_TITLE, title);
-        intent.putExtra(OrderDetailsActivity.EXTRA_DESCRIPTION, description);
-        intent.putExtra(OrderDetailsActivity.EXTRA_CITY, city);
-        intent.putExtra(OrderDetailsActivity.EXTRA_PAYOUT, payout);
-        intent.putExtra(OrderDetailsActivity.EXTRA_WORK_MODE, workMode);
+        intent.putExtra(OrderDetailsActivity.EXTRA_ID, orderId);
         startActivity(intent);
     }
 
-    private void showFilters() {
+    private void loadFilterCities() {
+        if (loadingCities) return;
+        loadingCities = true;
+        ordersExecutor.execute(() -> {
+            List<String> cities;
+            try {
+                cities = OrderApiClient.cities();
+            } catch (IOException | JSONException failure) {
+                cities = null;
+            }
+            List<String> result = cities;
+            runOnUiThread(() -> {
+                loadingCities = false;
+                if (isFinishing() || isDestroyed() || activePage != R.id.navOrders) return;
+                if (result == null) {
+                    Toast.makeText(this, R.string.order_cities_load_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                showFilters(result);
+            });
+        });
+    }
+
+    private void showFilters(List<String> cities) {
         View content = LayoutInflater.from(this).inflate(R.layout.dialog_filters, null);
         Spinner citySpinner = content.findViewById(R.id.citySpinner);
         CheckBox remoteCheckBox = content.findViewById(R.id.remoteCheckBox);
@@ -649,20 +678,21 @@ public class MainActivity extends AppCompatActivity {
         EditText minPriceInput = content.findViewById(R.id.minPriceInput);
         EditText maxPriceInput = content.findViewById(R.id.maxPriceInput);
 
+        List<String> cityOptions = new ArrayList<>();
+        cityOptions.add(getString(R.string.order_any_city));
+        cityOptions.addAll(cities);
+        if (!selectedCity.isEmpty() && !cityOptions.contains(selectedCity)) {
+            cityOptions.add(selectedCity);
+        }
         ArrayAdapter<String> citiesAdapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, CITIES);
+                android.R.layout.simple_spinner_item, cityOptions);
         citiesAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         citySpinner.setAdapter(citiesAdapter);
-        for (int i = 0; i < CITIES.length; i++) {
-            if (CITIES[i].equalsIgnoreCase(selectedCity) || (selectedCity.isEmpty() && i == 0)) {
-                citySpinner.setSelection(i);
-                break;
-            }
-        }
+        citySpinner.setSelection(Math.max(0, cityOptions.indexOf(selectedCity)));
         remoteCheckBox.setChecked(remoteOnly);
         onSiteCheckBox.setChecked(onSiteOnly);
-        if (minPrice > 0) minPriceInput.setText(String.valueOf(minPrice));
-        if (maxPrice > 0) maxPriceInput.setText(String.valueOf(maxPrice));
+        if (minPrice >= 0) minPriceInput.setText(String.valueOf(minPrice));
+        if (maxPrice >= 0) maxPriceInput.setText(String.valueOf(maxPrice));
 
         androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Фильтры")
@@ -678,29 +708,32 @@ public class MainActivity extends AppCompatActivity {
             dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 String minText = minPriceInput.getText().toString().trim();
                 String maxText = maxPriceInput.getText().toString().trim();
-                int newMin = parsePrice(minText);
-                int newMax = parsePrice(maxText);
-                if (newMin < 0 || newMax < 0) {
+                int newMin;
+                int newMax;
+                try {
+                    newMin = parsePrice(minText);
+                    newMax = parsePrice(maxText);
+                } catch (NumberFormatException invalidPrice) {
                     Toast.makeText(this, "Введите корректную цену", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                if (newMin > 0 && newMax > 0 && newMin > newMax) {
+                if (newMin >= 0 && newMax >= 0 && newMin > newMax) {
                     Toast.makeText(this, "Цена «От» не может быть больше цены «До»", Toast.LENGTH_SHORT).show();
                     return;
                 }
                 selectedCity = citySpinner.getSelectedItemPosition() == 0
-                        ? "" : CITIES[citySpinner.getSelectedItemPosition()].toLowerCase(Locale.ROOT);
+                        ? "" : cityOptions.get(citySpinner.getSelectedItemPosition());
                 remoteOnly = remoteCheckBox.isChecked();
                 onSiteOnly = onSiteCheckBox.isChecked();
                 minPrice = newMin;
                 maxPrice = newMax;
-                applyFilters();
+                scheduleOrders(0);
                 dialog.dismiss();
             });
             dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                 selectedCity = "";
-                minPrice = 0;
-                maxPrice = 0;
+                minPrice = -1;
+                maxPrice = -1;
                 remoteOnly = false;
                 onSiteOnly = false;
                 citySpinner.setSelection(0);
@@ -708,7 +741,7 @@ public class MainActivity extends AppCompatActivity {
                 onSiteCheckBox.setChecked(false);
                 minPriceInput.setText("");
                 maxPriceInput.setText("");
-                applyFilters();
+                scheduleOrders(0);
                 dialog.dismiss();
             });
         });
@@ -716,47 +749,123 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private int parsePrice(String value) {
-        if (value.isEmpty()) return 0;
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException ignored) {
-            return -1;
-        }
+        if (value.isEmpty()) return -1;
+        int price = Integer.parseInt(value);
+        if (price < 0) throw new NumberFormatException("Negative price");
+        return price;
     }
 
-    private void applyFilters() {
-        String query = searchInput.getText().toString().trim().toLowerCase(Locale.ROOT);
-        Pattern pricePattern = Pattern.compile("\\d+");
-        int visibleCount = 0;
-        int visibleMarkers = 0;
-        for (int i = 0; i < orderCards.getChildCount(); i++) {
-            View card = orderCards.getChildAt(i);
-            String text = String.valueOf(card.getTag()).toLowerCase(Locale.ROOT);
-            Matcher matcher = pricePattern.matcher(text);
-            int price = matcher.find() ? Integer.parseInt(matcher.group()) : 0;
-            boolean isRemote = text.contains("дистанц") || text.contains("удалён") || text.contains("удаленно");
-            boolean matchesWorkMode = (!remoteOnly && !onSiteOnly)
-                    || (remoteOnly && isRemote) || (onSiteOnly && !isRemote);
-            boolean matches = text.contains(query)
-                    && (selectedCity.isEmpty() || text.contains(selectedCity))
-                    && (minPrice == 0 || price >= minPrice)
-                    && (maxPrice == 0 || price <= maxPrice)
-                    && matchesWorkMode;
-            card.setVisibility(matches ? View.VISIBLE : View.GONE);
-            if (orderMap != null && orderMap.setOrderVisible(i, matches)) visibleMarkers++;
-            if (matches) visibleCount++;
+    private void scheduleOrders(long delayMs) {
+        orderRequest++;
+        orderHandler.removeCallbacks(loadOrders);
+        if (ordersCall != null) ordersCall.cancel(true);
+        if (imageCall != null) imageCall.cancel(true);
+        ordersLoaded = false;
+        orders = Collections.emptyList();
+        orderCards.removeAllViews();
+        showOrdersStatus(R.string.orders_loading, null);
+        updateMapOrders();
+        orderHandler.postDelayed(loadOrders, delayMs);
+    }
+
+    private void loadOrders() {
+        int request = orderRequest;
+        String query = searchInput.getText().toString().trim();
+        String city = selectedCity;
+        int minimum = minPrice;
+        int maximum = maxPrice;
+        String mode = remoteOnly == onSiteOnly ? null : remoteOnly ? "REMOTE" : "ON_SITE";
+        ordersCall = ordersExecutor.submit(() -> {
+            List<Order> result;
+            try {
+                result = OrderApiClient.list(query, city, minimum, maximum, mode);
+            } catch (IOException | JSONException failure) {
+                runOnUiThread(() -> {
+                    if (isCurrentOrderRequest(request)) {
+                        showOrdersStatus(R.string.orders_load_failed, view -> scheduleOrders(0));
+                    }
+                });
+                return;
+            }
+            runOnUiThread(() -> {
+                if (!isCurrentOrderRequest(request)) return;
+                orders = result;
+                ordersLoaded = true;
+                renderOrderCards(request);
+                updateMapOrders();
+                showOrdersStatus(orders.isEmpty() ? R.string.orders_empty : 0, null);
+            });
+        });
+    }
+
+    private boolean isCurrentOrderRequest(int request) {
+        return request == orderRequest && !isFinishing() && !isDestroyed();
+    }
+
+    private void showOrdersStatus(int message, View.OnClickListener retry) {
+        ordersStatus.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
+        if (message != 0) ordersStatus.setText(message);
+        ordersStatus.setOnClickListener(retry);
+        ordersStatus.setClickable(retry != null);
+        ordersStatus.setFocusable(retry != null);
+    }
+
+    private void renderOrderCards(int request) {
+        LayoutInflater inflater = getLayoutInflater();
+        Map<Long, ImageView> pendingImages = new LinkedHashMap<>();
+        for (Order order : orders) {
+            View card = inflater.inflate(R.layout.item_order, orderCards, false);
+            ((TextView) card.findViewById(R.id.orderDate)).setText(order.dateLabel(this));
+            ((TextView) card.findViewById(R.id.orderTitle)).setText(order.title);
+            ((TextView) card.findViewById(R.id.orderDescription)).setText(order.description);
+            ((TextView) card.findViewById(R.id.orderPayout)).setText(order.payoutLabel(this));
+            ((TextView) card.findViewById(R.id.orderLocation)).setText(order.locationLabel(this));
+            card.setOnClickListener(view -> openOrderDetails(order.id));
+            orderCards.addView(card);
+            if (!order.hasImage) continue;
+            ImageView image = card.findViewById(R.id.orderImage);
+            Bitmap bitmap = orderImages.get(order.id);
+            if (bitmap == null) {
+                pendingImages.put(order.id, image);
+            } else {
+                image.setImageBitmap(bitmap);
+                image.setVisibility(View.VISIBLE);
+            }
         }
-        emptyState.setVisibility(!mapMode && visibleCount == 0 ? View.VISIBLE : View.GONE);
-        if (orderMap != null) {
-            orderMap.renderOrders();
-            mapSummary.setText(getString(R.string.order_map_result_count, visibleMarkers));
-            mapHint.setText(visibleMarkers == 0 ? R.string.order_map_empty : R.string.order_map_hint);
-        }
-        emptyState.bringToFront();
+        if (pendingImages.isEmpty()) return;
+        imageCall = imagesExecutor.submit(() -> {
+            for (Map.Entry<Long, ImageView> pending : pendingImages.entrySet()) {
+                if (Thread.currentThread().isInterrupted()) return;
+                try {
+                    Bitmap bitmap = OrderApiClient.loadImage(pending.getKey());
+                    if (bitmap == null) continue;
+                    orderImages.put(pending.getKey(), bitmap);
+                    runOnUiThread(() -> {
+                        if (!isCurrentOrderRequest(request)) return;
+                        pending.getValue().setImageBitmap(bitmap);
+                        pending.getValue().setVisibility(View.VISIBLE);
+                    });
+                } catch (IOException ignored) {
+                    // The order stays visible if its illustration couldn't be loaded.
+                }
+            }
+        });
+    }
+
+    private void updateMapOrders() {
+        if (orderMap == null) return;
+        int markers = orderMap.setOrders(orders);
+        mapSummary.setVisibility(ordersLoaded ? View.VISIBLE : View.GONE);
+        mapHint.setVisibility(ordersLoaded ? View.VISIBLE : View.INVISIBLE);
+        mapSummary.setText(getString(R.string.order_map_result_count, markers));
+        mapHint.setText(markers == 0 ? R.string.order_map_empty : R.string.order_map_hint);
     }
 
     @Override
     protected void onDestroy() {
+        orderHandler.removeCallbacks(loadOrders);
+        ordersExecutor.shutdownNow();
+        imagesExecutor.shutdownNow();
         profileExecutor.shutdownNow();
         super.onDestroy();
     }
