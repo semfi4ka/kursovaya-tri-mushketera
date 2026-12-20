@@ -225,7 +225,10 @@
             <TextView style="@style/BottomNavigationLabel" android:text="Заказы" android:textColor="@color/nav_item_tint" />
         </LinearLayout>
         <LinearLayout android:id="@+id/navChats" style="@style/BottomNavigationItem" android:contentDescription="@string/chats_title">
-            <ImageView style="@style/BottomNavigationIcon" android:src="@drawable/ic_nav_chats" android:tint="@color/nav_item_tint" />
+            <FrameLayout android:layout_width="26dp" android:layout_height="26dp" android:clipChildren="false" android:clipToPadding="false">
+                <ImageView android:id="@+id/navChatsIcon" style="@style/BottomNavigationIcon" android:src="@drawable/ic_nav_chats" android:tint="@color/nav_item_tint" />
+                <View android:id="@+id/navChatsBadge" android:layout_width="9dp" android:layout_height="9dp" android:layout_gravity="top|end" android:background="@drawable/unread_badge" android:importantForAccessibility="no" android:translationX="2dp" android:translationY="-1dp" android:visibility="gone" />
+            </FrameLayout>
             <TextView style="@style/BottomNavigationLabel" android:text="@string/chats_title" android:textColor="@color/nav_item_tint" />
         </LinearLayout>
         <LinearLayout android:id="@+id/navBalance" style="@style/BottomNavigationItem" android:contentDescription="@string/balance_title">

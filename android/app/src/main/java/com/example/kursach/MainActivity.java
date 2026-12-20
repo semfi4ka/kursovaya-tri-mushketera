@@ -62,7 +62,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String MAP_VIEW_STATE = "map_view_state";
     private EditText searchInput;
     private LinearLayout orderCards;
+    private LinearLayout chatsList;
     private TextView ordersStatus;
+    private TextView chatsStatus;
     private View mapContent;
     private OrderMapView orderMap;
     private TextView mapHint;
@@ -80,9 +82,18 @@ public class MainActivity extends AppCompatActivity {
     private Future<?> ordersCall;
     private Future<?> imageCall;
     private final Handler orderHandler = new Handler(Looper.getMainLooper());
+    private final Handler chatRefreshHandler = new Handler(Looper.getMainLooper());
     private final Runnable loadOrders = this::loadOrders;
+    private final Runnable refreshUnreadChats = new Runnable() {
+        @Override
+        public void run() {
+            refreshUnreadChatBadge();
+            chatRefreshHandler.postDelayed(this, 10000);
+        }
+    };
     private final ExecutorService ordersExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService imagesExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService chatsExecutor = Executors.newSingleThreadExecutor();
     private final LruCache<Long, Bitmap> orderImages = new LruCache<Long, Bitmap>(12 * 1024 * 1024) {
         @Override
         protected int sizeOf(Long key, Bitmap bitmap) {
@@ -92,6 +103,8 @@ public class MainActivity extends AppCompatActivity {
     private int activePage;
     private long userId;
     private String sessionCookie;
+    private int chatRequest;
+    private boolean firstResume = true;
     private JSONObject loadedProfile;
     private Bitmap profileBitmap;
     private boolean profileLoading;
@@ -150,6 +163,8 @@ public class MainActivity extends AppCompatActivity {
         }
         photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), this::onPhotoSelected);
         searchInput = findViewById(R.id.searchInput);
+        chatsList = findViewById(R.id.chatsList);
+        chatsStatus = findViewById(R.id.chatsStatus);
         getOnBackPressedDispatcher().addCallback(this, pageBackCallback);
         findViewById(R.id.navOrders).setOnClickListener(v -> showPage(R.id.navOrders));
         findViewById(R.id.navChats).setOnClickListener(v -> showPage(R.id.navChats));
@@ -246,6 +261,117 @@ public class MainActivity extends AppCompatActivity {
         setActiveNavigation(pageId);
         pageBackCallback.setEnabled(!showOrders);
         if (pageId == R.id.navProfile) showProfile();
+        if (pageId == R.id.navChats) loadChats();
+    }
+
+    private void loadChats() {
+        int request = ++chatRequest;
+        if (sessionCookie == null || userId <= 0L) {
+            chatsList.removeAllViews();
+            setUnreadChatBadge(false);
+            chatsStatus.setText(R.string.chats_login);
+            chatsStatus.setVisibility(View.VISIBLE);
+            return;
+        }
+        chatsStatus.setText(R.string.chats_loading);
+        chatsStatus.setVisibility(View.VISIBLE);
+        chatsExecutor.execute(() -> {
+            List<ChatApiClient.ChatSummary> result;
+            try {
+                result = ChatApiClient.list(sessionCookie);
+            } catch (IOException | JSONException failure) {
+                runOnUiThread(() -> {
+                    if (request != chatRequest || isFinishing() || isDestroyed()) return;
+                    chatsStatus.setText(R.string.chats_load_failed);
+                    chatsStatus.setVisibility(View.VISIBLE);
+                    chatsStatus.setOnClickListener(view -> loadChats());
+                });
+                return;
+            }
+            runOnUiThread(() -> {
+                if (request != chatRequest || isFinishing() || isDestroyed()) return;
+                chatsList.removeAllViews();
+                chatsStatus.setOnClickListener(null);
+                if (result.isEmpty()) {
+                    setUnreadChatBadge(false);
+                    chatsStatus.setText(R.string.chats_empty);
+                    chatsStatus.setVisibility(View.VISIBLE);
+                    return;
+                }
+                setUnreadChatBadge(result.stream().anyMatch(chat -> chat.unread));
+                chatsStatus.setVisibility(View.GONE);
+                for (ChatApiClient.ChatSummary chat : result) {
+                    View row = getLayoutInflater().inflate(R.layout.item_chat, chatsList, false);
+                    TextView avatar = row.findViewById(R.id.chatRowAvatar);
+                    TextView participant = row.findViewById(R.id.chatRowParticipant);
+                    TextView order = row.findViewById(R.id.chatRowOrder);
+                    TextView preview = row.findViewById(R.id.chatRowPreview);
+                    View unreadBadge = row.findViewById(R.id.chatUnreadBadge);
+                    row.setTag(chat.id);
+                    participant.setText(chat.participantName);
+                    avatar.setText(chat.participantName.isEmpty()
+                            ? "?" : chat.participantName.substring(0, 1).toUpperCase());
+                    order.setText(chat.orderTitle);
+                    preview.setText(chat.lastMessage);
+                    unreadBadge.setVisibility(chat.unread ? View.VISIBLE : View.GONE);
+                    row.setOnClickListener(view -> openChat(chat));
+                    chatsList.addView(row);
+                }
+            });
+        });
+    }
+
+    private void refreshUnreadChatBadge() {
+        if (sessionCookie == null || userId <= 0L) {
+            setUnreadChatBadge(false);
+            return;
+        }
+        chatsExecutor.execute(() -> {
+            List<ChatApiClient.ChatSummary> result;
+            try {
+                result = ChatApiClient.list(sessionCookie);
+            } catch (IOException | JSONException ignored) {
+                return;
+            }
+            boolean unread = result.stream().anyMatch(chat -> chat.unread);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                setUnreadChatBadge(unread);
+                updateChatRowBadges(result);
+            });
+        });
+    }
+
+    private void updateChatRowBadges(List<ChatApiClient.ChatSummary> chats) {
+        for (int index = 0; index < chatsList.getChildCount(); index++) {
+            View row = chatsList.getChildAt(index);
+            Object tag = row.getTag();
+            if (!(tag instanceof Long)) continue;
+            long chatId = (Long) tag;
+            for (ChatApiClient.ChatSummary chat : chats) {
+                if (chat.id != chatId) continue;
+                TextView preview = row.findViewById(R.id.chatRowPreview);
+                preview.setText(chat.lastMessage);
+                View badge = row.findViewById(R.id.chatUnreadBadge);
+                badge.setVisibility(chat.unread ? View.VISIBLE : View.GONE);
+                break;
+            }
+        }
+    }
+
+    private void setUnreadChatBadge(boolean unread) {
+        View badge = findViewById(R.id.navChatsBadge);
+        if (badge != null) badge.setVisibility(unread ? View.VISIBLE : View.GONE);
+    }
+
+    private void openChat(ChatApiClient.ChatSummary chat) {
+        Intent intent = new Intent(this, ChatActivity.class);
+        intent.putExtra(ChatActivity.EXTRA_CHAT_ID, chat.id);
+        intent.putExtra(ChatActivity.EXTRA_CHAT_PARTICIPANT, chat.participantName);
+        intent.putExtra(ChatActivity.EXTRA_CHAT_ORDER_TITLE, chat.orderTitle);
+        intent.putExtra(ChatActivity.EXTRA_USER_ID, userId);
+        intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, sessionCookie);
+        startActivity(intent);
     }
 
     private void bindProfileActions() {
@@ -649,7 +775,11 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout item = findViewById(itemId);
             boolean selected = itemId == activeItemId;
             item.setSelected(selected);
-            item.getChildAt(0).setSelected(selected);
+            View iconContainer = item.getChildAt(0);
+            iconContainer.setSelected(selected);
+            ImageView icon = iconContainer instanceof ImageView
+                    ? (ImageView) iconContainer : iconContainer.findViewById(R.id.navChatsIcon);
+            if (icon != null) icon.setSelected(selected);
             item.getChildAt(1).setSelected(selected);
         }
     }
@@ -675,6 +805,9 @@ public class MainActivity extends AppCompatActivity {
     private void openOrderDetails(long orderId) {
         Intent intent = new Intent(this, OrderDetailsActivity.class);
         intent.putExtra(OrderDetailsActivity.EXTRA_ID, orderId);
+        intent.putExtra("user_id", userId);
+        intent.putExtra(AuthApiClient.EXTRA_ROLE, getIntent().getStringExtra(AuthApiClient.EXTRA_ROLE));
+        intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, sessionCookie);
         startActivity(intent);
     }
 
@@ -893,10 +1026,33 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        chatRefreshHandler.removeCallbacks(refreshUnreadChats);
+        if (sessionCookie != null) {
+            refreshUnreadChatBadge();
+            chatRefreshHandler.postDelayed(refreshUnreadChats, 10000);
+        }
+        if (firstResume) {
+            firstResume = false;
+        } else if (activePage == R.id.navChats) {
+            loadChats();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        chatRefreshHandler.removeCallbacks(refreshUnreadChats);
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
+        chatRefreshHandler.removeCallbacks(refreshUnreadChats);
         orderHandler.removeCallbacks(loadOrders);
         ordersExecutor.shutdownNow();
         imagesExecutor.shutdownNow();
+        chatsExecutor.shutdownNow();
         profileExecutor.shutdownNow();
         super.onDestroy();
     }

@@ -1,6 +1,8 @@
 services:
   mysql:
     image: mysql:8.4
+    ports:
+      - "127.0.0.1:3308:3306"
     environment:
       MYSQL_ROOT_PASSWORD: course-root
       MYSQL_DATABASE: parttime
@@ -23,12 +25,12 @@ services:
       SPRING_DATASOURCE_USERNAME: parttime_app
       SPRING_DATASOURCE_PASSWORD: course-app
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
     depends_on:
       mysql:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/health"]
+      test: ["CMD", "curl", "--fail", "http://localhost:8081/api/health"]
       interval: 5s
       timeout: 3s
       retries: 20

@@ -32,123 +32,33 @@
             android:src="@drawable/ic_chats_check" />
     </FrameLayout>
 
-    <HorizontalScrollView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/white"
-        android:fillViewport="true"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="8dp">
-
-            <TextView
-                style="@style/ChatsTab"
-                android:background="@drawable/segmented_selected"
-                android:backgroundTint="#ECEEF9"
-                android:text="@string/chats_open"
-                android:textColor="#34458F"
-                android:textStyle="bold" />
-
-            <TextView
-                style="@style/ChatsTab"
-                android:text="@string/chats_in_progress" />
-
-            <TextView
-                style="@style/ChatsTab"
-                android:text="@string/chats_completed" />
-
-            <TextView
-                style="@style/ChatsTab"
-                android:text="@string/chats_archive" />
-        </LinearLayout>
-    </HorizontalScrollView>
-
-    <ScrollView
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:scrollbars="none">
+        android:layout_weight="1">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/chatsStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="10dp">
+            android:gravity="center"
+            android:padding="24dp"
+            android:textColor="@color/nav_inactive"
+            android:textSize="15sp"
+            android:visibility="gone" />
 
-            <LinearLayout style="@style/ChatsCard">
-
-                <TextView
-                    style="@style/ChatsAvatar"
-                    android:text="@string/chats_first_initial" />
-
-                <LinearLayout style="@style/ChatsCardInfo">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            style="@style/ChatsName"
-                            android:layout_width="0dp"
-                            android:layout_weight="1"
-                            android:text="@string/chats_first_name" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="@string/chats_first_date"
-                            android:textColor="@color/nav_inactive"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        style="@style/ChatsLine"
-                        android:text="@string/chats_first_order" />
-
-                    <TextView
-                        style="@style/ChatsLine"
-                        android:text="@string/chats_first_preview"
-                        android:textColor="@color/nav_inactive" />
-
-                    <TextView
-                        style="@style/ChatsLine"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/chats_first_status"
-                        android:textColor="#207452"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scrollbars="none">
 
             <LinearLayout
-                style="@style/ChatsCard"
-                android:layout_marginTop="6dp">
-
-                <TextView
-                    style="@style/ChatsAvatar"
-                    android:backgroundTint="#DDE4FC"
-                    android:text="@string/chats_second_initial"
-                    android:textColor="#34458F" />
-
-                <LinearLayout style="@style/ChatsCardInfo">
-
-                    <TextView
-                        style="@style/ChatsName"
-                        android:text="@string/chats_second_name" />
-
-                    <TextView
-                        style="@style/ChatsLine"
-                        android:text="@string/chats_second_order" />
-                </LinearLayout>
-            </LinearLayout>
-        </LinearLayout>
-    </ScrollView>
+                android:id="@+id/chatsList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp" />
+        </ScrollView>
+    </FrameLayout>
 </LinearLayout>

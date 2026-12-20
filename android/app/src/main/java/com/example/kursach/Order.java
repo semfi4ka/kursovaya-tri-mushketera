@@ -22,6 +22,7 @@ final class Order {
     final Double latitude;
     final Double longitude;
     final boolean hasImage;
+    final boolean hasEmployer;
 
     Order(JSONObject data) throws JSONException {
         id = data.getLong("id");
@@ -35,6 +36,7 @@ final class Order {
         latitude = data.isNull("latitude") ? null : data.getDouble("latitude");
         longitude = data.isNull("longitude") ? null : data.getDouble("longitude");
         hasImage = data.getBoolean("hasImage");
+        hasEmployer = data.optBoolean("hasEmployer");
     }
 
     String dateLabel(Context context) {

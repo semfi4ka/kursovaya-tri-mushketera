@@ -58,6 +58,9 @@ public class Order {
     @JoinColumn(name = "employer_id")
     private User employer;
 
+    @Formula("employer_id IS NOT NULL")
+    private boolean employerAvailable;
+
     @Column(name = "submission_id", length = 36)
     private String submissionId;
 
@@ -126,5 +129,13 @@ public class Order {
 
     public boolean hasImage() {
         return hasImage;
+    }
+
+    public boolean hasEmployer() {
+        return employerAvailable;
+    }
+
+    public User getEmployer() {
+        return employer;
     }
 }

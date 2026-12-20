@@ -76,6 +76,7 @@ public class OrderService {
         return new OrderResponseDto(order.getId(), order.getPublishedOn(), order.isNewOrder(), order.getTitle(),
                 order.getDescription(), order.getCity(), order.getWorkMode().name(), order.getPayout(),
                 order.getLatitude() == null ? null : order.getLatitude().doubleValue(),
-                order.getLongitude() == null ? null : order.getLongitude().doubleValue(), order.hasImage());
+                order.getLongitude() == null ? null : order.getLongitude().doubleValue(), order.hasImage(),
+                order.hasEmployer());
     }
 }

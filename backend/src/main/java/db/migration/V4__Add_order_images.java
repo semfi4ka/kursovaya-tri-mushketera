@@ -7,7 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.sql.PreparedStatement;
 
-public class V3__Add_order_images extends BaseJavaMigration {
+public class V4__Add_order_images extends BaseJavaMigration {
     @Override
     public void migrate(Context context) throws Exception {
         try (PreparedStatement update = context.getConnection()

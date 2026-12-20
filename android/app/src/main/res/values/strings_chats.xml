@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chats_title">Чаты</string>
+    <string name="chats_loading">Загружаем чаты…</string>
+    <string name="chats_empty">Здесь появятся чаты после отклика на вакансию.</string>
+    <string name="chats_login">Войдите в аккаунт, чтобы открыть чаты.</string>
+    <string name="chats_load_failed">Не удалось загрузить чаты. Нажмите, чтобы повторить.</string>
+    <string name="chat_loading">Загружаем сообщения…</string>
+    <string name="chat_empty">Начните диалог с сообщением.</string>
+    <string name="chat_load_failed">Не удалось загрузить сообщения.</string>
+    <string name="chat_send_failed">Не удалось отправить сообщение.</string>
+    <string name="chat_message_required">Напишите сообщение</string>
+    <string name="chat_apply_title">Отклик на вакансию</string>
+    <string name="chat_apply_hint">Напишите работодателю</string>
+    <string name="chat_apply_send">Отправить отклик</string>
+    <string name="chat_apply_failed">Не удалось отправить отклик.</string>
+    <string name="chat_apply_login">Войдите как соискатель, чтобы откликнуться.</string>
     <string name="chats_open">Открытые</string>
     <string name="chats_in_progress">В работе</string>
     <string name="chats_completed">Выполненные</string>

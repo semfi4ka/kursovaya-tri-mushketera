@@ -13,6 +13,7 @@ public record OrderResponseDto(
         Integer payout,
         Double latitude,
         Double longitude,
-        boolean hasImage
+        boolean hasImage,
+        boolean hasEmployer
 ) {
 }
