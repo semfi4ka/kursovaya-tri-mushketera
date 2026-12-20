@@ -1,0 +1,114 @@
+package com.example.kursach.api.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.Formula;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+@Entity
+@Table(name = "orders")
+public class Order {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "published_on", nullable = false)
+    private LocalDate publishedOn;
+
+    @Column(name = "is_new", nullable = false)
+    private boolean newOrder;
+
+    @Column(nullable = false, length = 200)
+    private String title;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String description;
+
+    @Column(length = 100)
+    private String city;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "work_mode", nullable = false)
+    private WorkMode workMode;
+
+    @Column
+    private Integer payout;
+
+    @Column(precision = 8, scale = 6)
+    private BigDecimal latitude;
+
+    @Column(precision = 9, scale = 6)
+    private BigDecimal longitude;
+
+    @Column(name = "search_keywords", nullable = false, length = 255)
+    private String searchKeywords = "";
+
+    @Formula("image is not null")
+    private boolean hasImage;
+
+    public Order() {
+    }
+
+    public Order(LocalDate publishedOn, String title, String description, WorkMode workMode) {
+        this.publishedOn = publishedOn;
+        this.title = title;
+        this.description = description;
+        this.workMode = workMode;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public LocalDate getPublishedOn() {
+        return publishedOn;
+    }
+
+    public boolean isNewOrder() {
+        return newOrder;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public String getCity() {
+        return city;
+    }
+
+    public WorkMode getWorkMode() {
+        return workMode;
+    }
+
+    public Integer getPayout() {
+        return payout;
+    }
+
+    public BigDecimal getLatitude() {
+        return latitude;
+    }
+
+    public BigDecimal getLongitude() {
+        return longitude;
+    }
+
+    public String getSearchKeywords() {
+        return searchKeywords;
+    }
+
+    public boolean hasImage() {
+        return hasImage;
+    }
+}
