@@ -2,6 +2,8 @@ package com.example.kursach.api.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -41,6 +43,10 @@ public class User {
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private UserRole role;
+
     @Column(columnDefinition = "TEXT")
     private String about;
 
@@ -54,7 +60,7 @@ public class User {
     }
 
     public User(String surname, String firstName, String patronymic, LocalDate birthDate,
-                String username, String phone, String email, String passwordHash) {
+                String username, String phone, String email, String passwordHash, UserRole role) {
         this.surname = surname;
         this.firstName = firstName;
         this.patronymic = patronymic;
@@ -63,6 +69,7 @@ public class User {
         this.phone = phone;
         this.email = email;
         this.passwordHash = passwordHash;
+        this.role = role;
     }
 
     public Long getId() {
@@ -99,6 +106,10 @@ public class User {
 
     public String getPasswordHash() {
         return passwordHash;
+    }
+
+    public UserRole getRole() {
+        return role;
     }
 
     public String getAbout() {

@@ -4,6 +4,7 @@ import com.example.kursach.api.dto.AuthResponseDto;
 import com.example.kursach.api.dto.LoginRequestDto;
 import com.example.kursach.api.dto.RegisterRequestDto;
 import com.example.kursach.api.entity.User;
+import com.example.kursach.api.entity.UserRole;
 import com.example.kursach.api.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,7 +29,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
     }
 
-    public AuthResponseDto register(RegisterRequestDto request) {
+    public AuthResponseDto register(RegisterRequestDto request, UserRole role) {
         String username = request.username();
         String email = request.email().toLowerCase(Locale.ROOT);
         if (users.existsByUsernameIgnoreCaseOrEmailIgnoreCase(username, email)) {
@@ -37,9 +38,9 @@ public class AuthService {
 
         User user = new User(request.surname().trim(), request.firstName().trim(),
                 isBlank(request.patronymic()) ? null : request.patronymic().trim(), request.birthDate(),
-                username, request.phone(), email, passwordEncoder.encode(request.password()));
+                username, request.phone(), email, passwordEncoder.encode(request.password()), role);
         try {
-            return new AuthResponseDto(users.saveAndFlush(user).getId(), username);
+            return toResponse(users.saveAndFlush(user));
         } catch (DataIntegrityViolationException failure) {
             if (failure.getMostSpecificCause() instanceof SQLException sql && sql.getErrorCode() == MYSQL_DUPLICATE_KEY) {
                 throw new ServiceException(CONFLICT, DUPLICATE_ACCOUNT);
@@ -53,7 +54,11 @@ public class AuthService {
         User user = users.findFirstByUsernameIgnoreCaseOrEmailIgnoreCase(identifier, identifier)
                 .filter(credentials -> passwordEncoder.matches(request.password(), credentials.getPasswordHash()))
                 .orElseThrow(() -> new ServiceException(UNAUTHORIZED, "Неверный логин/email или пароль"));
-        return new AuthResponseDto(user.getId(), user.getUsername());
+        return toResponse(user);
+    }
+
+    private AuthResponseDto toResponse(User user) {
+        return new AuthResponseDto(user.getId(), user.getUsername(), user.getRole());
     }
 
     private boolean isBlank(String value) {
