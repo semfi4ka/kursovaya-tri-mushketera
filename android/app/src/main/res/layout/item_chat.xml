@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/ChatsCard"
+    android:layout_marginBottom="6dp"
+    android:clickable="true"
+    android:focusable="true">
+
+    <TextView
+        android:id="@+id/chatRowAvatar"
+        style="@style/ChatsAvatar" />
+
+    <LinearLayout style="@style/ChatsCardInfo">
+
+        <TextView
+            android:id="@+id/chatRowParticipant"
+            style="@style/ChatsName" />
+
+        <TextView
+            android:id="@+id/chatRowOrder"
+            style="@style/ChatsLine"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/chatRowPreview"
+            style="@style/ChatsLine"
+            android:textColor="@color/nav_inactive" />
+    </LinearLayout>
+
+    <View
+        android:id="@+id/chatUnreadBadge"
+        android:layout_width="9dp"
+        android:layout_height="9dp"
+        android:layout_gravity="center_vertical"
+        android:background="@drawable/unread_badge"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+</LinearLayout>
