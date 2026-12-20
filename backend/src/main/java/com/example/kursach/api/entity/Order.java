@@ -4,9 +4,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.Formula;
 
@@ -51,17 +54,30 @@ public class Order {
     @Column(name = "search_keywords", nullable = false, length = 255)
     private String searchKeywords = "";
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "employer_id")
+    private User employer;
+
+    @Column(name = "submission_id", length = 36)
+    private String submissionId;
+
     @Formula("image is not null")
     private boolean hasImage;
 
     public Order() {
     }
 
-    public Order(LocalDate publishedOn, String title, String description, WorkMode workMode) {
+    public Order(LocalDate publishedOn, String title, String description, String city,
+                 WorkMode workMode, Integer payout, User employer, String submissionId) {
         this.publishedOn = publishedOn;
+        this.newOrder = true;
         this.title = title;
         this.description = description;
+        this.city = city;
         this.workMode = workMode;
+        this.payout = payout;
+        this.employer = employer;
+        this.submissionId = submissionId;
     }
 
     public Long getId() {

@@ -4,6 +4,7 @@ public class ServiceException extends RuntimeException {
     public enum Reason {
         INVALID_INPUT,
         UNAUTHORIZED,
+        FORBIDDEN,
         CONFLICT,
         NOT_FOUND,
         PAYLOAD_TOO_LARGE,

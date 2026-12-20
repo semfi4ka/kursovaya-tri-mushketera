@@ -1,20 +1,29 @@
 package com.example.kursach.api.controller;
 
+import com.example.kursach.api.dto.CreateOrderRequestDto;
+import com.example.kursach.api.dto.CreatedOrderDto;
 import com.example.kursach.api.dto.OrderResponseDto;
 import com.example.kursach.api.entity.WorkMode;
 import com.example.kursach.api.filter.OrderFilter;
 import com.example.kursach.api.service.OrderService;
+import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.SessionAttribute;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -44,6 +53,16 @@ public class OrderController {
         return ResponseEntity.of(orders.findById(id));
     }
 
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<CreatedOrderDto> publish(
+            @SessionAttribute(name = AuthController.AUTHENTICATED_USER_ID, required = false) Long userId,
+            @Valid @RequestPart("vacancy") CreateOrderRequestDto vacancy,
+            @RequestPart(value = "image", required = false) MultipartFile image) throws IOException {
+        long id = orders.publish(userId, vacancy, image == null ? null : image.getBytes(),
+                image == null ? null : image.getContentType());
+        return ResponseEntity.created(URI.create("/api/orders/" + id)).body(new CreatedOrderDto(id));
+    }
+
     @GetMapping("/cities")
     public List<String> cities() {
         return orders.listCities();
@@ -52,7 +71,8 @@ public class OrderController {
     @GetMapping("/{id}/image")
     public ResponseEntity<byte[]> image(@PathVariable long id) {
         return orders.findImage(id)
-                .map(bytes -> ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(bytes))
+                .map(image -> ResponseEntity.ok().contentType(MediaType.parseMediaType(image.contentType()))
+                        .body(image.bytes()))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 }
