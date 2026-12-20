@@ -1,4 +1,9 @@
-package com.example.kursach.api;
+package com.example.kursach.api.controller;
+
+import com.example.kursach.api.dto.OrderResponseDto;
+import com.example.kursach.api.entity.WorkMode;
+import com.example.kursach.api.filter.OrderFilter;
+import com.example.kursach.api.service.OrderService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -15,33 +20,33 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/orders")
 public class OrderController {
-    private final OrderRepository orders;
+    private final OrderService orders;
 
-    public OrderController(OrderRepository orders) {
+    public OrderController(OrderService orders) {
         this.orders = orders;
     }
 
     @GetMapping
-    public List<OrderRepository.Order> list(@RequestParam(defaultValue = "") String query,
-                                            @RequestParam(defaultValue = "") String city,
-                                            @RequestParam(required = false) Integer minPrice,
-                                            @RequestParam(required = false) Integer maxPrice,
-                                            @RequestParam(required = false) OrderRepository.WorkMode workMode) {
-        if ((minPrice != null && minPrice < 0) || (maxPrice != null && maxPrice < 0)
-                || (minPrice != null && maxPrice != null && minPrice > maxPrice)) {
+    public List<OrderResponseDto> list(@RequestParam(defaultValue = "") String query,
+                                    @RequestParam(defaultValue = "") String city,
+                                    @RequestParam(required = false) Integer minPrice,
+                                    @RequestParam(required = false) Integer maxPrice,
+                                    @RequestParam(required = false) WorkMode workMode) {
+        OrderFilter filter = new OrderFilter(query, city, minPrice, maxPrice, workMode);
+        if (!filter.hasValidPriceRange()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Некорректный диапазон выплат");
         }
-        return orders.findAll(query.strip(), city.strip(), minPrice, maxPrice, workMode);
+        return orders.list(filter);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<OrderRepository.Order> get(@PathVariable long id) {
+    public ResponseEntity<OrderResponseDto> get(@PathVariable long id) {
         return ResponseEntity.of(orders.findById(id));
     }
 
     @GetMapping("/cities")
     public List<String> cities() {
-        return orders.findCities();
+        return orders.listCities();
     }
 
     @GetMapping("/{id}/image")
