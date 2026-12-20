@@ -48,7 +48,7 @@ dependencies {
 val startLocalBackend = tasks.register<org.gradle.api.tasks.Exec>("startLocalBackend") {
     group = "application"
     description = "Starts the local MySQL database and REST API with Docker Compose."
-    workingDir(rootProject.projectDir)
+    workingDir(rootProject.projectDir.parentFile)
     commandLine(
         "docker", "compose", "up", "--build", "--detach", "--wait", "--wait-timeout", "120", "api"
     )

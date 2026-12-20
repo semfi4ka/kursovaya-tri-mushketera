@@ -4,7 +4,7 @@ Android-приложение и локальный backend для учебног
 
 ## Запуск
 
-На компьютере должны быть установлены Android Studio, Android SDK с Android Emulator и актуальный Docker Desktop с Docker Compose. Docker Desktop должен быть запущен (можно включить автозапуск при входе в Windows). Запустите эмулятор, откройте проект в Android Studio и нажмите **Run** для приложения. Перед сборкой Gradle автоматически запускает Docker Compose, ждёт готовности MySQL и REST API и настраивает ADB-перенаправление порта на подключённый Android Emulator.
+На компьютере должны быть установлены Android Studio, Android SDK с Android Emulator и актуальный Docker Desktop с Docker Compose. Docker Desktop должен быть запущен (можно включить автозапуск при входе в Windows). Запустите эмулятор, откройте папку `android/` в Android Studio и нажмите **Run** для приложения. Перед сборкой Gradle автоматически запускает Docker Compose из корня репозитория, ждёт готовности MySQL и REST API и настраивает ADB-перенаправление порта на подключённый Android Emulator.
 
 При первом запуске Docker скачает необходимые образы и Maven-зависимости. Для этого нужен интернет. После успешного старта приложения можно зарегистрировать аккаунт или выбрать вход гостем. Если Docker Desktop не установлен или не запущен, Gradle покажет ошибку запуска локальных сервисов.
 
@@ -26,7 +26,7 @@ docker compose down
 
 ## Состав
 
-- `app/` — Android-клиент на Java.
+- `android/` — Gradle-проект для Android Studio с клиентом на Java в `android/app/`.
 - `backend/` — REST API на Spring Boot.
 - `compose.yaml` — MySQL, API и локальная папка данных.
-- `app/build.gradle.kts` — автоматический запуск Compose перед Android-сборкой.
+- `android/app/build.gradle.kts` — автоматический запуск Compose перед Android-сборкой.
