@@ -55,6 +55,14 @@
                     android:textSize="18sp" />
             </LinearLayout>
 
+            <TextView
+                android:id="@+id/addVacancy"
+                style="@style/AuthPrimaryButton"
+                android:layout_marginHorizontal="18dp"
+                android:layout_marginTop="16dp"
+                android:text="@string/vacancy_add"
+                android:visibility="gone" />
+
             <HorizontalScrollView
                 android:id="@+id/orderCategories"
                 android:layout_width="match_parent"

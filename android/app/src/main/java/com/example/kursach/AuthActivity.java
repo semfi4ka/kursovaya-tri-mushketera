@@ -50,6 +50,8 @@ public class AuthActivity extends AppCompatActivity {
     private EditText registerUsername;
     private EditText registerPassword;
     private Calendar selectedBirthDate;
+    private boolean employerRegistration;
+    private int registrationStep;
     private final ExecutorService apiExecutor = Executors.newSingleThreadExecutor();
 
     @Override
@@ -79,9 +81,8 @@ public class AuthActivity extends AppCompatActivity {
         registerUsername = findViewById(R.id.registerUsername);
         registerPassword = findViewById(R.id.registerPassword);
 
-        findViewById(R.id.openRegistration).setOnClickListener(view -> showRegistration());
-        findViewById(R.id.openEmployerRegistration).setOnClickListener(view ->
-                startActivity(new Intent(this, EmployerRegistrationActivity.class)));
+        findViewById(R.id.openRegistration).setOnClickListener(view -> showRegistration(false));
+        findViewById(R.id.openEmployerRegistration).setOnClickListener(view -> showRegistration(true));
         findViewById(R.id.openLogin).setOnClickListener(view -> showLogin());
         findViewById(R.id.loginButton).setOnClickListener(view -> validateLoginForm());
         findViewById(R.id.guestButton).setOnClickListener(view -> openGuestMode());
@@ -89,6 +90,20 @@ public class AuthActivity extends AppCompatActivity {
         findViewById(R.id.previousRegistrationStep).setOnClickListener(view -> showRegistrationStep(1));
         findViewById(R.id.registerButton).setOnClickListener(view -> validateAccountStep());
         registerDateOfBirth.setOnClickListener(view -> showDatePicker());
+
+        if (savedInstanceState != null) {
+            long birthDateMillis = savedInstanceState.getLong("registration_birth_date", -1L);
+            if (birthDateMillis != -1L) {
+                selectedBirthDate = Calendar.getInstance();
+                selectedBirthDate.setTimeInMillis(birthDateMillis);
+                showSelectedBirthDate();
+            }
+            int step = savedInstanceState.getInt("registration_step");
+            if (step > 0) {
+                showRegistration(savedInstanceState.getBoolean("employer_registration"));
+                showRegistrationStep(step);
+            }
+        }
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -114,13 +129,15 @@ public class AuthActivity extends AppCompatActivity {
         });
     }
 
-    private void showRegistration() {
+    private void showRegistration(boolean employer) {
+        employerRegistration = employer;
         loginPanel.setVisibility(View.GONE);
         registrationPanel.setVisibility(View.VISIBLE);
         showRegistrationStep(1);
     }
 
     private void showLogin() {
+        registrationStep = 0;
         registrationPanel.setVisibility(View.GONE);
         loginPanel.setVisibility(View.VISIBLE);
         authTitle.setText("Войдите в аккаунт");
@@ -129,6 +146,7 @@ public class AuthActivity extends AppCompatActivity {
     }
 
     private void showRegistrationStep(int step) {
+        registrationStep = step;
         boolean firstStep = step == 1;
         registrationStepOne.setVisibility(firstStep ? View.VISIBLE : View.GONE);
         registrationStepTwo.setVisibility(firstStep ? View.GONE : View.VISIBLE);
@@ -137,7 +155,8 @@ public class AuthActivity extends AppCompatActivity {
         registrationProgressOne.setBackgroundResource(R.drawable.auth_progress_active);
         registrationProgressTwo.setBackgroundResource(firstStep
                 ? R.drawable.auth_progress_inactive : R.drawable.auth_progress_active);
-        authTitle.setText(firstStep ? "Личные данные" : "Данные для входа");
+        authTitle.setText(employerRegistration ? getString(R.string.employer_registration)
+                : firstStep ? "Личные данные" : "Данные для входа");
         authSubtitle.setText(firstStep
                 ? "Укажите имя и дату рождения"
                 : "Добавьте контакты и придумайте данные для входа");
@@ -151,13 +170,17 @@ public class AuthActivity extends AppCompatActivity {
             selectedBirthDate = Calendar.getInstance();
             selectedBirthDate.set(year, month, day, 0, 0, 0);
             selectedBirthDate.set(Calendar.MILLISECOND, 0);
-            registerDateOfBirth.setText(new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
-                    .format(selectedBirthDate.getTime()));
-            registerDateOfBirth.setTextColor(getColor(R.color.nav_active));
+            showSelectedBirthDate();
         }, initialDate.get(Calendar.YEAR), initialDate.get(Calendar.MONTH),
                 initialDate.get(Calendar.DAY_OF_MONTH));
         dialog.getDatePicker().setMaxDate(System.currentTimeMillis());
         dialog.show();
+    }
+
+    private void showSelectedBirthDate() {
+        registerDateOfBirth.setText(new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
+                .format(selectedBirthDate.getTime()));
+        registerDateOfBirth.setTextColor(getColor(R.color.nav_active));
     }
 
     private void validateLoginForm() {
@@ -257,7 +280,8 @@ public class AuthActivity extends AppCompatActivity {
             Toast.makeText(this, "Не удалось подготовить запрос", Toast.LENGTH_SHORT).show();
             return;
         }
-        sendAuthRequest("/api/auth/register", payload, findViewById(R.id.registerButton));
+        String path = employerRegistration ? "/api/auth/register/employer" : "/api/auth/register";
+        sendAuthRequest(path, payload, findViewById(R.id.registerButton));
     }
 
     private void sendAuthRequest(String path, JSONObject payload, TextView submitButton) {
@@ -266,7 +290,7 @@ public class AuthActivity extends AppCompatActivity {
         apiExecutor.execute(() -> {
             AuthApiClient.Result result = AuthApiClient.postJson(path, payload);
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (isFinishing() || isDestroyed()) return;
                 submitButton.setEnabled(true);
                 submitButton.setAlpha(1f);
                 if (!result.successful) {
@@ -275,7 +299,8 @@ public class AuthActivity extends AppCompatActivity {
                 }
                 Intent intent = new Intent(this, MainActivity.class);
                 intent.putExtra("user_id", result.userId);
-                intent.putExtra("username", result.username);
+                intent.putExtra(AuthApiClient.EXTRA_ROLE, result.role);
+                intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, result.sessionCookie);
                 startActivity(intent);
                 finish();
             });
@@ -288,6 +313,16 @@ public class AuthActivity extends AppCompatActivity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean("employer_registration", employerRegistration);
+        outState.putInt("registration_step", registrationStep);
+        if (selectedBirthDate != null) {
+            outState.putLong("registration_birth_date", selectedBirthDate.getTimeInMillis());
+        }
     }
 
     @Override

@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.CompletableFuture;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -90,6 +91,7 @@ public class MainActivity extends AppCompatActivity {
     };
     private int activePage;
     private long userId;
+    private String sessionCookie;
     private JSONObject loadedProfile;
     private Bitmap profileBitmap;
     private boolean profileLoading;
@@ -114,6 +116,31 @@ public class MainActivity extends AppCompatActivity {
         userId = savedInstanceState == null
                 ? getIntent().getLongExtra("user_id", 0L)
                 : savedInstanceState.getLong("profile_user_id", getIntent().getLongExtra("user_id", 0L));
+        sessionCookie = getIntent().getStringExtra(AuthApiClient.EXTRA_SESSION_COOKIE);
+        ActivityResultLauncher<Intent> createVacancy = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (result.getResultCode() != RESULT_OK) return;
+                    selectedCity = "";
+                    minPrice = -1;
+                    maxPrice = -1;
+                    remoteOnly = false;
+                    onSiteOnly = false;
+                    searchInput.setText("");
+                    setMapMode(false);
+                    showPage(R.id.navOrders);
+                    findViewById(R.id.orderFeed).scrollTo(0, 0);
+                    scheduleOrders(0);
+                    Toast.makeText(this, R.string.vacancy_published, Toast.LENGTH_SHORT).show();
+                });
+        View addVacancy = findViewById(R.id.addVacancy);
+        if (sessionCookie != null && "EMPLOYER".equals(getIntent().getStringExtra(AuthApiClient.EXTRA_ROLE))) {
+            addVacancy.setVisibility(View.VISIBLE);
+            addVacancy.setOnClickListener(v -> {
+                Intent intent = new Intent(this, CreateVacancyActivity.class);
+                intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, sessionCookie);
+                createVacancy.launch(intent);
+            });
+        }
         if (savedInstanceState != null) {
             selectedCity = savedInstanceState.getString("order_city", "");
             minPrice = savedInstanceState.getInt("order_min_price", -1);
@@ -399,6 +426,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openLoginFromProfile() {
+        if (sessionCookie != null) {
+            String cookie = sessionCookie;
+            CompletableFuture.runAsync(() -> AuthApiClient.logout(cookie));
+        }
         startActivity(new Intent(this, AuthActivity.class));
         finish();
     }

@@ -17,7 +17,7 @@
             android:name=".AboutActivity"
             android:exported="false" />
         <activity
-            android:name=".EmployerRegistrationActivity"
+            android:name=".CreateVacancyActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity

@@ -17,6 +17,8 @@ import java.nio.charset.StandardCharsets;
 final class AuthApiClient {
     // Gradle installs an ADB reverse mapping from device localhost to the local API port.
     static final String BASE_URL = "http://127.0.0.1:8080";
+    static final String EXTRA_ROLE = "account_role";
+    static final String EXTRA_SESSION_COOKIE = "session_cookie";
 
     private AuthApiClient() { }
 
@@ -41,13 +43,34 @@ final class AuthApiClient {
             JSONObject response = responseBody.isEmpty() ? new JSONObject() : new JSONObject(responseBody);
 
             if (statusCode >= 200 && statusCode < 300) {
-                return Result.success(response.optLong("userId"), response.optString("username"));
+                String header = connection.getHeaderField("Set-Cookie");
+                String cookie = header == null ? "" : header.split(";", 2)[0];
+                if (!cookie.startsWith("JSESSIONID=") || cookie.length() == "JSESSIONID=".length()) {
+                    return Result.failure("Сервер не создал сессию. Проверьте запуск новой версии сервера.");
+                }
+                return Result.success(response.getLong("userId"), response.getString("role"), cookie);
             }
             String message = response.optString("message", "Не удалось выполнить запрос");
             return Result.failure(message);
         } catch (IOException | JSONException exception) {
             Log.e("AuthApiClient", "Request failed: " + path, exception);
             return Result.failure("Не удалось связаться с локальным сервером. Проверьте, что Docker запущен.");
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    static void logout(String cookie) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(BASE_URL + "/api/auth/logout").openConnection();
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            connection.setRequestProperty("Cookie", cookie);
+            connection.getResponseCode();
+        } catch (IOException failure) {
+            Log.w("AuthApiClient", "Could not reach the server during logout");
         } finally {
             if (connection != null) connection.disconnect();
         }
@@ -67,22 +90,24 @@ final class AuthApiClient {
     static final class Result {
         final boolean successful;
         final long userId;
-        final String username;
+        final String role;
+        final String sessionCookie;
         final String message;
 
-        private Result(boolean successful, long userId, String username, String message) {
+        private Result(boolean successful, long userId, String role, String sessionCookie, String message) {
             this.successful = successful;
             this.userId = userId;
-            this.username = username;
+            this.role = role;
+            this.sessionCookie = sessionCookie;
             this.message = message;
         }
 
-        static Result success(long userId, String username) {
-            return new Result(true, userId, username, "");
+        static Result success(long userId, String role, String cookie) {
+            return new Result(true, userId, role, cookie, "");
         }
 
         static Result failure(String message) {
-            return new Result(false, 0L, "", message);
+            return new Result(false, 0L, "", "", message);
         }
     }
 }

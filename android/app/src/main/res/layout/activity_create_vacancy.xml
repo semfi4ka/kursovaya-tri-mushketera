@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/vacancyRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F3F3F5"
+    android:clipToPadding="false"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:id="@+id/vacancyBack"
+            style="@style/AuthLink"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:text="@string/vacancy_back" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:text="@string/vacancy_add"
+            android:textColor="#171717"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            style="@style/AuthFieldLabel"
+            android:layout_marginTop="20dp"
+            android:labelFor="@id/vacancyTitle"
+            android:text="@string/vacancy_title" />
+
+        <EditText
+            android:id="@+id/vacancyTitle"
+            style="@style/AuthField"
+            android:inputType="textCapSentences"
+            android:maxLength="200"
+            android:singleLine="true" />
+
+        <TextView
+            style="@style/AuthFieldLabel"
+            android:layout_marginTop="16dp"
+            android:labelFor="@id/vacancyDescription"
+            android:text="@string/vacancy_description" />
+
+        <EditText
+            android:id="@+id/vacancyDescription"
+            style="@style/AuthField"
+            android:layout_height="wrap_content"
+            android:gravity="top|start"
+            android:inputType="textCapSentences|textMultiLine"
+            android:maxLength="5000"
+            android:minLines="4"
+            android:paddingVertical="12dp" />
+
+        <TextView
+            style="@style/AuthFieldLabel"
+            android:layout_marginTop="16dp"
+            android:labelFor="@id/vacancyCity"
+            android:text="@string/vacancy_city" />
+
+        <EditText
+            android:id="@+id/vacancyCity"
+            style="@style/AuthField"
+            android:inputType="textCapWords"
+            android:maxLength="100"
+            android:singleLine="true" />
+
+        <TextView
+            style="@style/AuthFieldLabel"
+            android:layout_marginTop="16dp"
+            android:text="@string/vacancy_work_mode" />
+
+        <RadioGroup
+            android:id="@+id/vacancyWorkMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checkedButton="@id/vacancyOnSite"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/vacancyOnSite"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/order_on_site" />
+
+            <RadioButton
+                android:id="@+id/vacancyRemote"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:minHeight="48dp"
+                android:text="@string/order_remote" />
+        </RadioGroup>
+
+        <TextView
+            style="@style/AuthFieldLabel"
+            android:layout_marginTop="16dp"
+            android:labelFor="@id/vacancyPayout"
+            android:text="@string/vacancy_payout" />
+
+        <EditText
+            android:id="@+id/vacancyPayout"
+            style="@style/AuthField"
+            android:inputType="number"
+            android:maxLength="10"
+            android:singleLine="true" />
+
+        <TextView
+            android:id="@+id/vacancyChooseImage"
+            style="@style/AuthSecondaryButton"
+            android:layout_marginTop="20dp"
+            android:text="@string/vacancy_choose_image" />
+
+        <TextView
+            android:id="@+id/vacancyRemoveImage"
+            style="@style/AuthLink"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:text="@string/vacancy_remove_image"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/vacancyStatus"
+            style="@style/AuthSupportingText"
+            android:layout_marginTop="12dp"
+            android:accessibilityLiveRegion="polite"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/vacancyPublish"
+            style="@style/AuthPrimaryButton"
+            android:layout_marginTop="16dp"
+            android:text="@string/vacancy_publish" />
+    </LinearLayout>
+</ScrollView>

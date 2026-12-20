@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="employer_registration">Регистрация работодателя</string>
+    <string name="vacancy_add">Добавить вакансию</string>
+    <string name="vacancy_back">Назад к заказам</string>
+    <string name="vacancy_title">Название вакансии</string>
+    <string name="vacancy_description">Описание</string>
+    <string name="vacancy_city">Город (необязательно)</string>
+    <string name="vacancy_work_mode">Формат работы</string>
+    <string name="vacancy_payout">Выплата в Br (необязательно)</string>
+    <string name="vacancy_choose_image">Прикрепить изображение</string>
+    <string name="vacancy_replace_image">Заменить изображение</string>
+    <string name="vacancy_remove_image">Убрать изображение</string>
+    <string name="vacancy_publish">Опубликовать вакансию</string>
+    <string name="vacancy_publishing">Публикуем…</string>
+    <string name="vacancy_published">Вакансия опубликована</string>
+    <string name="vacancy_title_required">Укажите название вакансии</string>
+    <string name="vacancy_description_required">Заполните описание вакансии</string>
+    <string name="vacancy_payout_invalid">Введите целую сумму от 0 до 2 147 483 647</string>
+    <string name="vacancy_image_format">Выберите изображение JPEG, PNG или WebP</string>
+    <string name="vacancy_image_size">Размер изображения не должен превышать 5 МБ</string>
+    <string name="vacancy_image_unavailable">Изображение недоступно. Выберите его ещё раз.</string>
+    <string name="vacancy_publish_failed">Не удалось опубликовать вакансию</string>
+    <string name="vacancy_publish_connection_failed">Не удалось связаться с сервером. Повторите публикацию.</string>
+</resources>
