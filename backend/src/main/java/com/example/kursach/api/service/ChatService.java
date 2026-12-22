@@ -43,7 +43,7 @@ public class ChatService {
         if (worker.getRole() != UserRole.USER) {
             throw new ServiceException(FORBIDDEN, "Работодатель не может откликаться на вакансии");
         }
-        Order order = orders.findById(orderId)
+        Order order = orders.findActiveForUpdate(orderId)
                 .orElseThrow(() -> new ServiceException(NOT_FOUND, "Вакансия не найдена"));
         User employer = order.getEmployer();
         if (employer == null || employer.getRole() != UserRole.EMPLOYER) {

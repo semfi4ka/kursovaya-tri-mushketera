@@ -9,7 +9,6 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 public record CreateOrderRequestDto(
-        @NotNull(message = "Не указан идентификатор публикации")
         UUID submissionId,
 
         @NotBlank(message = "Укажите название вакансии")

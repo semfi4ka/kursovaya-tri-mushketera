@@ -14,9 +14,11 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -57,6 +59,40 @@ public class OrderController {
     @GetMapping("/{id}")
     public ResponseEntity<OrderResponseDto> get(@PathVariable long id) {
         return ResponseEntity.of(orders.findById(id));
+    }
+
+    @GetMapping("/mine")
+    public List<OrderResponseDto> mine(
+            @SessionAttribute(name = AuthController.AUTHENTICATED_USER_ID, required = false) Long userId,
+            @RequestParam(defaultValue = "") String query) {
+        return orders.listOwned(userId, new OrderFilter(query, "", null, null, null));
+    }
+
+    @GetMapping("/mine/{id}")
+    public OrderResponseDto getMine(
+            @SessionAttribute(name = AuthController.AUTHENTICATED_USER_ID, required = false) Long userId,
+            @PathVariable long id) {
+        return orders.findOwned(id, userId);
+    }
+
+    @PutMapping(path = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Void> update(
+            @SessionAttribute(name = AuthController.AUTHENTICATED_USER_ID, required = false) Long userId,
+            @PathVariable long id,
+            @Valid @RequestPart("vacancy") CreateOrderRequestDto vacancy,
+            @RequestPart(value = "image", required = false) MultipartFile image,
+            @RequestParam(defaultValue = "false") boolean removeImage) throws IOException {
+        orders.update(id, userId, vacancy, image == null ? null : image.getBytes(),
+                image == null ? null : image.getContentType(), removeImage);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(
+            @SessionAttribute(name = AuthController.AUTHENTICATED_USER_ID, required = false) Long userId,
+            @PathVariable long id) {
+        orders.delete(id, userId);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

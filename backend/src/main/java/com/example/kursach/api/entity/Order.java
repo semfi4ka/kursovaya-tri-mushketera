@@ -29,6 +29,9 @@ public class Order {
     @Column(name = "is_new", nullable = false)
     private boolean newOrder;
 
+    @Column(nullable = false)
+    private boolean deleted;
+
     @Column(nullable = false, length = 200)
     private String title;
 
@@ -74,17 +77,29 @@ public class Order {
                  WorkMode workMode, Integer payout, User employer, String submissionId) {
         this.publishedOn = publishedOn;
         this.newOrder = true;
+        revise(title, description, city, workMode, payout);
+        this.employer = employer;
+        this.submissionId = submissionId;
+    }
+
+    public void revise(String title, String description, String city, WorkMode workMode, Integer payout) {
+        if (workMode != WorkMode.ON_SITE || !java.util.Objects.equals(this.city, city)) {
+            latitude = null;
+            longitude = null;
+        }
         this.title = title;
         this.description = description;
         this.city = city;
         this.workMode = workMode;
         this.payout = payout;
-        this.employer = employer;
-        this.submissionId = submissionId;
     }
 
     public Long getId() {
         return id;
+    }
+
+    public void markDeleted() {
+        deleted = true;
     }
 
     public LocalDate getPublishedOn() {
