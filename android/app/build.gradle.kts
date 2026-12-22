@@ -45,17 +45,19 @@ dependencies {
     androidTestImplementation(libs.ext.junit)
 }
 
+val localProperties = Properties()
+rootProject.file("local.properties").inputStream().use { localProperties.load(it) }
+val dockerExecutable = localProperties.getProperty("docker.executable", "docker")
+
 val startLocalDatabase = tasks.register<org.gradle.api.tasks.Exec>("startLocalDatabase") {
     group = "application"
     description = "Starts the local MySQL database with Docker Compose."
     workingDir(rootProject.projectDir.parentFile)
     commandLine(
-        "docker", "compose", "up", "--detach", "--wait", "--wait-timeout", "120", "mysql"
+        dockerExecutable, "compose", "up", "--detach", "--wait", "--wait-timeout", "120", "mysql"
     )
 }
 
-val localProperties = Properties()
-rootProject.file("local.properties").inputStream().use { localProperties.load(it) }
 val sdkPath = localProperties.getProperty("sdk.dir")
     ?: error("Android SDK path is missing from local.properties")
 val adbName = if (System.getProperty("os.name").lowercase().contains("windows")) "adb.exe" else "adb"
