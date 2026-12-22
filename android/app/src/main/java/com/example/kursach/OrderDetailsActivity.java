@@ -10,6 +10,8 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -28,6 +30,12 @@ public class OrderDetailsActivity extends AppCompatActivity {
     private TextView actionHint;
     private String sessionCookie;
     private String role;
+    private View management;
+    private View editButton;
+    private View deleteButton;
+    private long orderId;
+    private boolean employer;
+    private boolean changed;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,22 +43,55 @@ public class OrderDetailsActivity extends AppCompatActivity {
         setContentView(R.layout.activity_order_details);
         sessionCookie = getIntent().getStringExtra(AuthApiClient.EXTRA_SESSION_COOKIE);
         role = getIntent().getStringExtra(AuthApiClient.EXTRA_ROLE);
+        employer = sessionCookie != null && "EMPLOYER".equals(role);
 
         status = findViewById(R.id.orderDetailsStatus);
         content = findViewById(R.id.orderDetailsContent);
         respondButton = findViewById(R.id.respondButton);
         actionHint = findViewById(R.id.orderActionHint);
+        management = findViewById(R.id.vacancyManagement);
+        editButton = findViewById(R.id.editVacancy);
+        deleteButton = findViewById(R.id.deleteVacancy);
+        orderId = getIntent().getLongExtra(EXTRA_ID, 0);
+        ActivityResultLauncher<Intent> editVacancy = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (result.getResultCode() != RESULT_OK) return;
+                    markChanged();
+                    loadOrder();
+                    Toast.makeText(this, R.string.vacancy_saved, Toast.LENGTH_SHORT).show();
+                });
+        if (savedInstanceState != null && savedInstanceState.getBoolean("vacancy_changed")) markChanged();
+        if (employer) {
+            ((TextView) findViewById(R.id.orderDetailsHeading)).setText(R.string.vacancy_details_title);
+            ((TextView) findViewById(R.id.orderDescriptionLabel)).setText(R.string.vacancy_description);
+            editButton.setOnClickListener(v -> {
+                Intent intent = new Intent(this, CreateVacancyActivity.class);
+                intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, sessionCookie);
+                intent.putExtra(CreateVacancyActivity.EXTRA_EDIT_ID, orderId);
+                editVacancy.launch(intent);
+            });
+            deleteButton.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle(R.string.vacancy_delete_confirm)
+                    .setMessage(R.string.vacancy_delete_message)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.vacancy_delete, (dialog, button) -> deleteVacancy())
+                    .show());
+        }
         findViewById(R.id.backButton).setOnClickListener(view -> finish());
         respondButton.setOnClickListener(view -> showApplyDialog());
-        long id = getIntent().getLongExtra(EXTRA_ID, 0);
-        if (id > 0) {
-            loadOrder(id);
+        if (orderId > 0) {
+            loadOrder();
         } else {
             finish();
         }
     }
 
-    private void loadOrder(long id) {
+    private void loadOrder() {
+        content.setVisibility(View.GONE);
+        management.setVisibility(View.GONE);
+        respondButton.setVisibility(View.GONE);
+        actionHint.setVisibility(View.GONE);
+        status.setVisibility(View.VISIBLE);
         status.setText(R.string.order_loading);
         status.setOnClickListener(null);
         status.setClickable(false);
@@ -58,19 +99,20 @@ public class OrderDetailsActivity extends AppCompatActivity {
         executor.execute(() -> {
             Order order;
             try {
-                order = OrderApiClient.get(id);
+                order = employer ? OrderApiClient.getOwned(orderId, sessionCookie) : OrderApiClient.get(orderId);
             } catch (IOException | JSONException failure) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    status.setText(R.string.order_load_failed);
-                    status.setOnClickListener(view -> loadOrder(id));
+                    String message = failure instanceof OrderApiClient.VacancyException ? failure.getMessage() : "";
+                    status.setText(message == null || message.isEmpty() ? getString(R.string.order_load_failed) : message);
+                    status.setOnClickListener(view -> loadOrder());
                     status.setFocusable(true);
                 });
                 return;
             }
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                ((TextView) findViewById(R.id.orderDate)).setText(order.dateLabel(this));
+                ((TextView) findViewById(R.id.orderDate)).setText(order.dateLabel(this, employer));
                 ((TextView) findViewById(R.id.orderTitle)).setText(order.title);
                 ((TextView) findViewById(R.id.orderDescription)).setText(order.description);
                 ((TextView) findViewById(R.id.orderPayout)).setText(order.payoutLabel(this));
@@ -79,16 +121,13 @@ public class OrderDetailsActivity extends AppCompatActivity {
                 ((TextView) findViewById(R.id.orderWorkMode)).setText(order.workModeLabel(this));
                 status.setVisibility(View.GONE);
                 content.setVisibility(View.VISIBLE);
-                boolean employerAccount = "EMPLOYER".equals(role);
-                respondButton.setVisibility(order.hasEmployer && !employerAccount ? View.VISIBLE : View.GONE);
-                if (employerAccount) {
-                    actionHint.setText(R.string.order_employer_read_only);
-                    actionHint.setVisibility(View.VISIBLE);
+                if (employer) {
+                    management.setVisibility(View.VISIBLE);
                 } else if (!order.hasEmployer) {
                     actionHint.setText(R.string.order_no_employer);
                     actionHint.setVisibility(View.VISIBLE);
                 } else {
-                    actionHint.setVisibility(View.GONE);
+                    respondButton.setVisibility(View.VISIBLE);
                 }
             });
         });
@@ -123,7 +162,6 @@ public class OrderDetailsActivity extends AppCompatActivity {
                         return;
                     }
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                    long orderId = getIntent().getLongExtra(EXTRA_ID, 0L);
                     executor.execute(() -> {
                         try {
                             long chatId = ChatApiClient.apply(orderId, text, sessionCookie);
@@ -152,6 +190,42 @@ public class OrderDetailsActivity extends AppCompatActivity {
                     });
                 }));
         dialog.show();
+    }
+
+    private void deleteVacancy() {
+        editButton.setEnabled(false);
+        deleteButton.setEnabled(false);
+        executor.execute(() -> {
+            try {
+                OrderApiClient.delete(orderId, sessionCookie);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    markChanged();
+                    Toast.makeText(this, R.string.vacancy_deleted, Toast.LENGTH_SHORT).show();
+                    finish();
+                });
+            } catch (IOException failure) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    editButton.setEnabled(true);
+                    deleteButton.setEnabled(true);
+                    String message = failure instanceof OrderApiClient.VacancyException ? failure.getMessage() : "";
+                    Toast.makeText(this, message == null || message.isEmpty()
+                            ? getString(R.string.vacancy_delete_failed) : message, Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    private void markChanged() {
+        changed = true;
+        setResult(RESULT_OK, new Intent().putExtra(EXTRA_ID, orderId));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean("vacancy_changed", changed);
     }
 
     @Override

@@ -105,6 +105,8 @@ public class MainActivity extends AppCompatActivity {
     private String sessionCookie;
     private int chatRequest;
     private boolean firstResume = true;
+    private boolean employer;
+    private ActivityResultLauncher<Intent> orderDetails;
     private JSONObject loadedProfile;
     private Bitmap profileBitmap;
     private boolean profileLoading;
@@ -130,6 +132,12 @@ public class MainActivity extends AppCompatActivity {
                 ? getIntent().getLongExtra("user_id", 0L)
                 : savedInstanceState.getLong("profile_user_id", getIntent().getLongExtra("user_id", 0L));
         sessionCookie = getIntent().getStringExtra(AuthApiClient.EXTRA_SESSION_COOKIE);
+        employer = sessionCookie != null && "EMPLOYER".equals(getIntent().getStringExtra(AuthApiClient.EXTRA_ROLE));
+        orderDetails = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            if (result.getResultCode() != RESULT_OK || result.getData() == null) return;
+            orderImages.remove(result.getData().getLongExtra(OrderDetailsActivity.EXTRA_ID, 0));
+            scheduleOrders(0);
+        });
         ActivityResultLauncher<Intent> createVacancy = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(), result -> {
                     if (result.getResultCode() != RESULT_OK) return;
@@ -146,7 +154,7 @@ public class MainActivity extends AppCompatActivity {
                     Toast.makeText(this, R.string.vacancy_published, Toast.LENGTH_SHORT).show();
                 });
         View addVacancy = findViewById(R.id.addVacancy);
-        if (sessionCookie != null && "EMPLOYER".equals(getIntent().getStringExtra(AuthApiClient.EXTRA_ROLE))) {
+        if (employer) {
             addVacancy.setVisibility(View.VISIBLE);
             addVacancy.setOnClickListener(v -> {
                 Intent intent = new Intent(this, CreateVacancyActivity.class);
@@ -165,6 +173,7 @@ public class MainActivity extends AppCompatActivity {
         searchInput = findViewById(R.id.searchInput);
         chatsList = findViewById(R.id.chatsList);
         chatsStatus = findViewById(R.id.chatsStatus);
+        if (employer) bindEmployerInterface();
         getOnBackPressedDispatcher().addCallback(this, pageBackCallback);
         findViewById(R.id.navOrders).setOnClickListener(v -> showPage(R.id.navOrders));
         findViewById(R.id.navChats).setOnClickListener(v -> showPage(R.id.navChats));
@@ -193,7 +202,7 @@ public class MainActivity extends AppCompatActivity {
             @Override public void afterTextChanged(Editable s) { }
         });
         findViewById(R.id.filterButton).setOnClickListener(v -> loadFilterCities());
-        boolean restoreMap = savedInstanceState != null && savedInstanceState.getBoolean(MAP_OPEN);
+        boolean restoreMap = !employer && savedInstanceState != null && savedInstanceState.getBoolean(MAP_OPEN);
         if (restoreMap) prepareMap(savedInstanceState.getBundle(MAP_VIEW_STATE));
         setMapMode(restoreMap);
         scheduleOrders(0);
@@ -202,6 +211,27 @@ public class MainActivity extends AppCompatActivity {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
+    }
+
+    private void bindEmployerInterface() {
+        findViewById(R.id.employerHeading).setVisibility(View.VISIBLE);
+        findViewById(R.id.orderViewSwitch).setVisibility(View.GONE);
+        findViewById(R.id.filterButton).setVisibility(View.GONE);
+        findViewById(R.id.navBalance).setVisibility(View.GONE);
+        searchInput.setHint(R.string.vacancy_search);
+        setNavigationLabel(R.id.navOrders, R.string.vacancy_nav_label);
+        setNavigationLabel(R.id.navProfile, R.string.employer_profile);
+        ((TextView) findViewById(R.id.profileHeading)).setText(R.string.employer_profile);
+        findViewById(R.id.profileEmployerRole).setVisibility(View.VISIBLE);
+        findViewById(R.id.profileWorkerRatings).setVisibility(View.GONE);
+        findViewById(R.id.profileStatistics).setVisibility(View.GONE);
+        findViewById(R.id.profileClientNotesCard).setVisibility(View.GONE);
+    }
+
+    private void setNavigationLabel(int navId, int label) {
+        LinearLayout item = findViewById(navId);
+        item.setContentDescription(getString(label));
+        ((TextView) item.getChildAt(1)).setText(label);
     }
 
     @Override
@@ -246,6 +276,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showPage(int pageId) {
+        if (employer && pageId == R.id.navBalance) pageId = R.id.navOrders;
         boolean showOrders = pageId == R.id.navOrders;
         if (!showOrders && searchInput.hasFocus()) {
             WindowCompat.getInsetsController(getWindow(), searchInput)
@@ -468,8 +499,8 @@ public class MainActivity extends AppCompatActivity {
 
         String about = profileText("about").trim();
         ((TextView) findViewById(R.id.profileAboutText)).setText(about.isEmpty()
-                ? "Добавьте пару слов о себе, своих навыках и желаемой подработке."
-                : about);
+                ? (employer ? getString(R.string.employer_profile_about_hint)
+                        : "Добавьте пару слов о себе, своих навыках и желаемой подработке.") : about);
         String clientNotes = profileText("clientNotes").trim();
         ((TextView) findViewById(R.id.profileClientNotesText)).setText(clientNotes.isEmpty()
                 ? "Напишите, что поможет заказчику подготовиться к работе с вами."
@@ -488,7 +519,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         boolean needsProfileDetails = !loadedProfile.optBoolean("hasPhoto") || about.isEmpty();
-        findViewById(R.id.profileIntroCard).setVisibility(needsProfileDetails ? View.VISIBLE : View.GONE);
+        findViewById(R.id.profileIntroCard).setVisibility(!employer && needsProfileDetails ? View.VISIBLE : View.GONE);
         TextView introTitle = findViewById(R.id.profileIntroTitle);
         TextView introText = findViewById(R.id.profileIntroText);
         TextView introAction = findViewById(R.id.profileIntroAction);
@@ -543,8 +574,9 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Настройки анкеты")
-                .setItems(new String[]{"Редактировать анкету", "Выйти из аккаунта"}, (dialog, index) -> {
+                .setTitle(employer ? getString(R.string.employer_profile_settings) : "Настройки анкеты")
+                .setItems(new String[]{employer ? getString(R.string.employer_profile_edit) : "Редактировать анкету",
+                        "Выйти из аккаунта"}, (dialog, index) -> {
                     if (index == 0) showProfileEditor();
                     else openLoginFromProfile();
                 })
@@ -566,8 +598,10 @@ public class MainActivity extends AppCompatActivity {
                 loadedProfile.optString("firstName", ""), loadedProfile.optString("patronymic", ""));
         Intent share = new Intent(Intent.ACTION_SEND);
         share.setType("text/plain");
-        share.putExtra(Intent.EXTRA_TEXT, fullName + " — анкета исполнителя в приложении «Подработка»");
-        startActivity(Intent.createChooser(share, "Поделиться анкетой"));
+        share.putExtra(Intent.EXTRA_TEXT, employer ? getString(R.string.employer_profile_share_text, fullName)
+                : fullName + " — анкета исполнителя в приложении «Подработка»");
+        startActivity(Intent.createChooser(share, employer ? getString(R.string.employer_profile_share)
+                : "Поделиться анкетой"));
     }
 
     private void showProfileEditor() {
@@ -586,6 +620,10 @@ public class MainActivity extends AppCompatActivity {
         EditText patronymic = editor.findViewById(R.id.profileEditPatronymic);
         EditText about = editor.findViewById(R.id.profileEditAbout);
         EditText clientNotes = editor.findViewById(R.id.profileEditClientNotes);
+        if (employer) {
+            about.setHint(R.string.employer_profile_about_hint);
+            clientNotes.setVisibility(View.GONE);
+        }
         surname.setText(profileText("surname"));
         firstName.setText(profileText("firstName"));
         patronymic.setText(profileText("patronymic"));
@@ -593,7 +631,7 @@ public class MainActivity extends AppCompatActivity {
         clientNotes.setText(profileText("clientNotes"));
 
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Редактировать анкету")
+                .setTitle(employer ? getString(R.string.employer_profile_edit) : "Редактировать анкету")
                 .setView(editor)
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Сохранить", null)
@@ -787,7 +825,7 @@ public class MainActivity extends AppCompatActivity {
     private void setMapMode(boolean showMap) {
         mapMode = showMap;
         orderCards.setVisibility(showMap ? View.GONE : View.VISIBLE);
-        findViewById(R.id.orderCategories).setVisibility(showMap ? View.GONE : View.VISIBLE);
+        findViewById(R.id.orderCategories).setVisibility(showMap || employer ? View.GONE : View.VISIBLE);
         mapContent.setVisibility(showMap ? View.VISIBLE : View.GONE);
         if (showMap) prepareMap(null);
         TextView listTab = findViewById(R.id.listTab);
@@ -808,7 +846,7 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra("user_id", userId);
         intent.putExtra(AuthApiClient.EXTRA_ROLE, getIntent().getStringExtra(AuthApiClient.EXTRA_ROLE));
         intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, sessionCookie);
-        startActivity(intent);
+        orderDetails.launch(intent);
     }
 
     private void loadFilterCities() {
@@ -942,7 +980,8 @@ public class MainActivity extends AppCompatActivity {
         ordersCall = ordersExecutor.submit(() -> {
             List<Order> result;
             try {
-                result = OrderApiClient.list(query, city, minimum, maximum, mode);
+                result = employer ? OrderApiClient.listOwned(query, sessionCookie)
+                        : OrderApiClient.list(query, city, minimum, maximum, mode);
             } catch (IOException | JSONException failure) {
                 runOnUiThread(() -> {
                     if (isCurrentOrderRequest(request)) {
@@ -957,7 +996,9 @@ public class MainActivity extends AppCompatActivity {
                 ordersLoaded = true;
                 renderOrderCards(request);
                 updateMapOrders();
-                showOrdersStatus(orders.isEmpty() ? R.string.orders_empty : 0, null);
+                int emptyMessage = !employer ? R.string.orders_empty
+                        : query.isEmpty() ? R.string.vacancy_empty : R.string.vacancy_search_empty;
+                showOrdersStatus(orders.isEmpty() ? emptyMessage : 0, null);
             });
         });
     }
@@ -979,11 +1020,16 @@ public class MainActivity extends AppCompatActivity {
         Map<Long, ImageView> pendingImages = new LinkedHashMap<>();
         for (Order order : orders) {
             View card = inflater.inflate(R.layout.item_order, orderCards, false);
-            ((TextView) card.findViewById(R.id.orderDate)).setText(order.dateLabel(this));
+            ((TextView) card.findViewById(R.id.orderDate)).setText(order.dateLabel(this, employer));
             ((TextView) card.findViewById(R.id.orderTitle)).setText(order.title);
             ((TextView) card.findViewById(R.id.orderDescription)).setText(order.description);
             ((TextView) card.findViewById(R.id.orderPayout)).setText(order.payoutLabel(this));
             ((TextView) card.findViewById(R.id.orderLocation)).setText(order.locationLabel(this));
+            if (employer) {
+                View manage = card.findViewById(R.id.vacancyManageLabel);
+                manage.setVisibility(View.VISIBLE);
+                manage.setOnClickListener(view -> openOrderDetails(order.id));
+            }
             card.setOnClickListener(view -> openOrderDetails(order.id));
             orderCards.addView(card);
             if (!order.hasImage) continue;
@@ -1003,9 +1049,9 @@ public class MainActivity extends AppCompatActivity {
                 try {
                     Bitmap bitmap = OrderApiClient.loadImage(pending.getKey());
                     if (bitmap == null) continue;
-                    orderImages.put(pending.getKey(), bitmap);
                     runOnUiThread(() -> {
                         if (!isCurrentOrderRequest(request)) return;
+                        orderImages.put(pending.getKey(), bitmap);
                         pending.getValue().setImageBitmap(bitmap);
                         pending.getValue().setVisibility(View.VISIBLE);
                     });

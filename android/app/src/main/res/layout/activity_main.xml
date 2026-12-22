@@ -26,7 +26,20 @@
             android:orientation="vertical"
             android:paddingTop="16dp">
 
+            <TextView
+                android:id="@+id/employerHeading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="18dp"
+                android:accessibilityHeading="true"
+                android:text="@string/vacancy_dashboard"
+                android:textColor="#171717"
+                android:textSize="28sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <LinearLayout
+                android:id="@+id/orderViewSwitch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"

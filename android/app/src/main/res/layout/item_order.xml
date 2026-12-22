@@ -23,4 +23,10 @@
     <TextView android:id="@+id/orderPayout" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="#171717" android:textSize="18sp" android:textStyle="bold" />
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Адрес" android:textColor="#85858D" android:textSize="14sp" />
     <TextView android:id="@+id/orderLocation" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="#505057" android:textSize="16sp" />
+    <TextView
+        android:id="@+id/vacancyManageLabel"
+        style="@style/AuthLink"
+        android:layout_marginTop="14dp"
+        android:text="@string/vacancy_manage"
+        android:visibility="gone" />
 </LinearLayout>

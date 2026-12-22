@@ -2,7 +2,8 @@
 <resources>
     <string name="employer_registration">Регистрация работодателя</string>
     <string name="vacancy_add">Добавить вакансию</string>
-    <string name="vacancy_back">Назад к заказам</string>
+    <string name="vacancy_back">К моим вакансиям</string>
+    <string name="vacancy_back_to_details">К вакансии</string>
     <string name="vacancy_title">Название вакансии</string>
     <string name="vacancy_description">Описание</string>
     <string name="vacancy_city">Город (необязательно)</string>
@@ -14,6 +15,7 @@
     <string name="vacancy_publish">Опубликовать вакансию</string>
     <string name="vacancy_publishing">Публикуем…</string>
     <string name="vacancy_published">Вакансия опубликована</string>
+    <string name="vacancy_published_date">Опубликовано %1$s</string>
     <string name="vacancy_title_required">Укажите название вакансии</string>
     <string name="vacancy_description_required">Заполните описание вакансии</string>
     <string name="vacancy_payout_invalid">Введите целую сумму от 0 до 2 147 483 647</string>
@@ -22,4 +24,28 @@
     <string name="vacancy_image_unavailable">Изображение недоступно. Выберите его ещё раз.</string>
     <string name="vacancy_publish_failed">Не удалось опубликовать вакансию</string>
     <string name="vacancy_publish_connection_failed">Не удалось связаться с сервером. Повторите публикацию.</string>
+    <string name="vacancy_dashboard">Мои вакансии</string>
+    <string name="vacancy_nav_label">Вакансии</string>
+    <string name="vacancy_search">Поиск по моим вакансиям</string>
+    <string name="vacancy_empty">У вас пока нет вакансий</string>
+    <string name="vacancy_search_empty">Вакансии по этому запросу не найдены</string>
+    <string name="vacancy_manage">Управлять вакансией</string>
+    <string name="vacancy_details_title">Вакансия</string>
+    <string name="vacancy_edit">Редактировать вакансию</string>
+    <string name="vacancy_save">Сохранить изменения</string>
+    <string name="vacancy_saving">Сохраняем…</string>
+    <string name="vacancy_saved">Вакансия обновлена</string>
+    <string name="vacancy_save_failed">Не удалось сохранить изменения</string>
+    <string name="vacancy_delete">Удалить</string>
+    <string name="vacancy_delete_confirm">Удалить вакансию?</string>
+    <string name="vacancy_delete_message">Вакансия исчезнет из списка и больше не будет видна исполнителям.</string>
+    <string name="vacancy_deleted">Вакансия удалена</string>
+    <string name="vacancy_delete_failed">Не удалось удалить вакансию</string>
+    <string name="employer_profile">Профиль</string>
+    <string name="employer_profile_settings">Настройки профиля</string>
+    <string name="employer_profile_edit">Редактировать профиль</string>
+    <string name="employer_profile_about_hint">Расскажите о себе или своей компании</string>
+    <string name="employer_role">Заказчик</string>
+    <string name="employer_profile_share">Поделиться профилем</string>
+    <string name="employer_profile_share_text">%1$s — профиль заказчика в приложении «Подработка»</string>
 </resources>

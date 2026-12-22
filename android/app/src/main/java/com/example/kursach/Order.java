@@ -39,7 +39,7 @@ final class Order {
         hasEmployer = data.optBoolean("hasEmployer");
     }
 
-    String dateLabel(Context context) {
+    String dateLabel(Context context, boolean employer) {
         String dateLabel = publishedOn;
         try {
             Date date = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(publishedOn);
@@ -49,6 +49,7 @@ final class Order {
         } catch (ParseException ignored) {
             // Display the original value if the server sends an unfamiliar date format.
         }
+        if (employer) return context.getString(R.string.vacancy_published_date, dateLabel);
         return newOrder ? context.getString(R.string.order_new_date, dateLabel) : dateLabel;
     }
 

@@ -33,6 +33,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="center"
+            android:id="@+id/orderDetailsHeading"
             android:text="Заказ"
             android:textColor="#171717"
             android:textSize="18sp"
@@ -97,6 +98,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:id="@+id/orderDescriptionLabel"
                     android:text="Описание заказа"
                     android:textColor="#171717"
                     android:textSize="18sp"
@@ -200,4 +202,28 @@
         android:textColor="@color/nav_inactive"
         android:textSize="14sp"
         android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/vacancyManagement"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/editVacancy"
+            style="@style/AuthPrimaryButton"
+            android:text="@string/vacancy_edit" />
+
+        <TextView
+            android:id="@+id/deleteVacancy"
+            style="@style/AuthLink"
+            android:layout_width="match_parent"
+            android:gravity="center"
+            android:minHeight="48dp"
+            android:text="@string/vacancy_delete"
+            android:textColor="#9F2424" />
+    </LinearLayout>
 </LinearLayout>
