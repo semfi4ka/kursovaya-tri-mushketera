@@ -20,31 +20,31 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/chats")
 public class ChatController {
-    private final ChatService chats;
+    private final ChatService chatService;
 
-    public ChatController(ChatService chats) {
-        this.chats = chats;
+    public ChatController(ChatService chatService) {
+        this.chatService = chatService;
     }
 
     @GetMapping
-    public List<ChatSummaryDto> list(
+    public List<ChatSummaryDto> getChats(
             @SessionAttribute(name = AuthController.AUTHENTICATED_USER_ID, required = false) Long userId) {
-        return chats.list(userId);
+        return chatService.getChats(userId);
     }
 
     @GetMapping("/{chatId}/messages")
-    public List<ChatMessageDto> messages(
+    public List<ChatMessageDto> getMessages(
             @SessionAttribute(name = AuthController.AUTHENTICATED_USER_ID, required = false) Long userId,
             @PathVariable long chatId) {
-        return chats.messages(userId, chatId);
+        return chatService.getMessages(userId, chatId);
     }
 
     @PostMapping("/{chatId}/messages")
     @ResponseStatus(HttpStatus.CREATED)
-    public void send(
+    public void sendMessage(
             @SessionAttribute(name = AuthController.AUTHENTICATED_USER_ID, required = false) Long userId,
             @PathVariable long chatId,
             @Valid @RequestBody MessageRequestDto request) {
-        chats.send(userId, chatId, request.text());
+        chatService.sendMessage(userId, chatId, request.text());
     }
 }

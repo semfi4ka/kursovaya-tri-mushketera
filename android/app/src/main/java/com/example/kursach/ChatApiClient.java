@@ -1,5 +1,7 @@
 package com.example.kursach;
 
+import android.app.Activity;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -17,34 +19,113 @@ import java.util.List;
 final class ChatApiClient {
     private static final String CHATS_URL = AuthApiClient.BASE_URL + "/api/chats";
 
-    private ChatApiClient() { }
+    private final Activity activity;
+    private volatile boolean closed;
 
-    static List<ChatSummary> list(String cookie) throws IOException, JSONException {
-        JSONArray json = new JSONArray(request(CHATS_URL, "GET", cookie, null));
-        List<ChatSummary> chats = new ArrayList<>(json.length());
-        for (int i = 0; i < json.length(); i++) chats.add(new ChatSummary(json.getJSONObject(i)));
-        return chats;
+    ChatApiClient(Activity activity) {
+        this.activity = activity;
     }
 
-    static List<ChatMessage> messages(long chatId, String cookie) throws IOException, JSONException {
-        JSONArray json = new JSONArray(request(CHATS_URL + "/" + chatId + "/messages", "GET", cookie, null));
-        List<ChatMessage> messages = new ArrayList<>(json.length());
-        for (int i = 0; i < json.length(); i++) messages.add(new ChatMessage(json.getJSONObject(i)));
-        return messages;
+    // Запросы одного экрана выполняются по одному.
+    private void startRequest(Runnable request) {
+        new Thread(() -> {
+            synchronized (this) {
+                if (!closed) request.run();
+            }
+        }).start();
     }
 
-    static long apply(long orderId, String text, String cookie) throws IOException, JSONException {
+    // Каждый экран указывает, что сделать с ответом сервера.
+    interface ChatsLoaded {
+        void show(List<ChatSummary> chats);
+    }
+
+    interface MessagesLoaded {
+        void show(List<ChatMessage> messages);
+    }
+
+    interface ChatCreated {
+        void open(long chatId);
+    }
+
+    interface RequestError {
+        void show(String message);
+    }
+
+    // Интерфейс обновляем только в главном потоке, пока экран не уничтожен.
+    private void onScreen(Runnable action) {
+        activity.runOnUiThread(() -> {
+            if (closed || activity.isFinishing() || activity.isDestroyed()) return;
+            action.run();
+        });
+    }
+
+    void close() {
+        closed = true;
+    }
+
+    void list(String cookie, ChatsLoaded success, RequestError error) {
+        startRequest(() -> {
+            try {
+                String response = request(CHATS_URL, "GET", cookie, null);
+                JSONArray json = new JSONArray(response);
+                List<ChatSummary> chats = new ArrayList<>();
+                for (int i = 0; i < json.length(); i++) {
+                    chats.add(new ChatSummary(json.getJSONObject(i)));
+                }
+                onScreen(() -> success.show(chats));
+            } catch (IOException | JSONException e) {
+                onScreen(() -> error.show(e.getMessage()));
+            }
+        });
+    }
+
+    void messages(long chatId, String cookie, MessagesLoaded success, RequestError error) {
+        startRequest(() -> {
+            try {
+                String url = CHATS_URL + "/" + chatId + "/messages";
+                String response = request(url, "GET", cookie, null);
+                JSONArray json = new JSONArray(response);
+                List<ChatMessage> history = new ArrayList<>();
+                for (int i = 0; i < json.length(); i++) {
+                    history.add(new ChatMessage(json.getJSONObject(i)));
+                }
+                onScreen(() -> success.show(history));
+            } catch (IOException | JSONException e) {
+                onScreen(() -> error.show(e.getMessage()));
+            }
+        });
+    }
+
+    void apply(long orderId, String text, String cookie, ChatCreated success, RequestError error) {
+        startRequest(() -> {
+            try {
+                String url = AuthApiClient.BASE_URL + "/api/orders/" + orderId + "/applications";
+                String response = postText(url, text, cookie);
+                long chatId = new JSONObject(response).getLong("chatId");
+                onScreen(() -> success.open(chatId));
+            } catch (IOException | JSONException e) {
+                onScreen(() -> error.show(e.getMessage()));
+            }
+        });
+    }
+
+    void send(long chatId, String text, String cookie, Runnable success, RequestError error) {
+        startRequest(() -> {
+            try {
+                String url = CHATS_URL + "/" + chatId + "/messages";
+                postText(url, text, cookie);
+                onScreen(success);
+            } catch (IOException | JSONException e) {
+                onScreen(() -> error.show(e.getMessage()));
+            }
+        });
+    }
+
+    private static String postText(String url, String text, String cookie) throws JSONException, IOException {
         JSONObject body = new JSONObject();
         body.put("text", text);
-        JSONObject response = new JSONObject(request(AuthApiClient.BASE_URL + "/api/orders/"
-                + orderId + "/applications", "POST", cookie, body));
-        return response.getLong("chatId");
-    }
-
-    static void send(long chatId, String text, String cookie) throws IOException, JSONException {
-        JSONObject body = new JSONObject();
-        body.put("text", text);
-        request(CHATS_URL + "/" + chatId + "/messages", "POST", cookie, body);
+        return request(url, "POST", cookie, body);
     }
 
     private static String request(String url, String method, String cookie, JSONObject body)
@@ -64,15 +145,18 @@ final class ChatApiClient {
                 }
             }
             int status = connection.getResponseCode();
-            InputStream responseStream = status >= 200 && status < 300
-                    ? connection.getInputStream() : connection.getErrorStream();
-            String response = responseStream == null ? "" : readText(responseStream);
-            if (status < 200 || status >= 300) {
-                String message = "Не удалось выполнить запрос";
-                if (!response.isEmpty()) message = new JSONObject(response).optString("message", message);
-                throw new ChatRequestException(message);
+            if (status >= 200 && status < 300) {
+                return readText(connection.getInputStream());
             }
-            return response;
+            String message = "Не удалось выполнить запрос";
+            InputStream stream = connection.getErrorStream();
+            if (stream != null) {
+                String response = readText(stream);
+                if (!response.isEmpty()) {
+                    message = new JSONObject(response).optString("message", message);
+                }
+            }
+            throw new IOException(message);
         } finally {
             connection.disconnect();
         }
@@ -84,12 +168,6 @@ final class ChatApiClient {
             int count;
             while ((count = stream.read(buffer)) != -1) output.write(buffer, 0, count);
             return output.toString(StandardCharsets.UTF_8.name());
-        }
-    }
-
-    static final class ChatRequestException extends IOException {
-        ChatRequestException(String message) {
-            super(message);
         }
     }
 

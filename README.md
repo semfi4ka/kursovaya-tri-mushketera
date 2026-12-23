@@ -8,7 +8,7 @@ Android-приложение и локальный backend для учебног
 
 При первом запуске Docker скачает образ MySQL, а Maven загрузит backend-зависимости. Для этого нужен интернет. После успешного старта приложения можно зарегистрировать аккаунт или выбрать вход гостем. Если Docker Desktop не установлен или не запущен, Gradle покажет ошибку запуска базы данных.
 
-Чтобы запускать Java backend отдельно из IDE, сначала поднимите MySQL командой `docker compose up -d mysql`, затем запустите `PartTimeApiApplication`. Настройки по умолчанию подключают backend к MySQL на `localhost:3308` с учётными данными `parttime_app` / `course-app`; API слушает `localhost:8081`. Android Gradle перенаправляет порт эмулятора `8080` на этот API-порт.
+Чтобы запускать Java backend отдельно из IDE, сначала поднимите MySQL командой `docker compose up -d mysql`, затем запустите `PartTimeApiApplication`. Настройки по умолчанию подключают backend к MySQL на `localhost:3308` с учётными данными `parttime_app` / `course-app`; API слушает `127.0.0.1:18081`. Android Gradle перенаправляет порт эмулятора `8080` на этот API-порт.
 
 ## Лента и карта заказов
 

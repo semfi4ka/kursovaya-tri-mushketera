@@ -63,11 +63,28 @@ val sdkPath = localProperties.getProperty("sdk.dir")
 val adbName = if (System.getProperty("os.name").lowercase().contains("windows")) "adb.exe" else "adb"
 val adb = File(sdkPath).resolve("platform-tools").resolve(adbName)
 
-val forwardLocalApiPort = tasks.register<org.gradle.api.tasks.Exec>("forwardLocalApiPort") {
+val forwardLocalApiPort = tasks.register("forwardLocalApiPort") {
+    val adbPath = adb.absolutePath
     group = "application"
     description = "Forwards the local REST API port to connected Android devices."
     dependsOn(startLocalDatabase)
-    commandLine(adb.absolutePath, "reverse", "tcp:8080", "tcp:8081")
+    doLast {
+        val list = ProcessBuilder(adbPath, "devices").redirectErrorStream(true).start()
+        val output = list.inputStream.bufferedReader().use { it.readText() }
+        check(list.waitFor() == 0) { output }
+        val devices = output.lineSequence().filter { it.endsWith("\tdevice") }
+            .map { it.substringBefore('\t') }.toList()
+        val emulators = devices.filter { it.startsWith("emulator-") }
+        val targets = if (devices.size == 1) devices else emulators
+        check(targets.isNotEmpty()) { "Start an Android emulator or connect a single device." }
+        for (serial in targets) {
+            val reverse = ProcessBuilder(adbPath, "-s", serial, "reverse", "tcp:8080", "tcp:18081")
+                .redirectErrorStream(true).start()
+            val result = reverse.inputStream.bufferedReader().use { it.readText() }
+            check(reverse.waitFor() == 0) { result }
+            logger.lifecycle("Local API connected to $serial")
+        }
+    }
 }
 
 tasks.named("preBuild").configure {

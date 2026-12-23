@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.example.kursach.api.service.ServiceException.Reason.CONFLICT;
@@ -37,90 +38,142 @@ public class ChatService {
         this.users = users;
     }
 
+    // Отклик на вакансию. Возвращаем номер диалога.
     @Transactional
     public long apply(Long userId, long orderId, String text) {
-        User worker = requireUser(userId);
+        User worker = getUser(userId);
         if (worker.getRole() != UserRole.USER) {
             throw new ServiceException(FORBIDDEN, "Работодатель не может откликаться на вакансии");
         }
-        Order order = orders.findActiveForUpdate(orderId)
-                .orElseThrow(() -> new ServiceException(NOT_FOUND, "Вакансия не найдена"));
+
+        Order order = orders.findActiveForUpdate(orderId).orElse(null);
+        if (order == null) {
+            throw new ServiceException(NOT_FOUND, "Вакансия не найдена");
+        }
+
         User employer = order.getEmployer();
         if (employer == null || employer.getRole() != UserRole.EMPLOYER) {
             throw new ServiceException(CONFLICT, "У этой вакансии нет работодателя для переписки");
         }
 
-        WorkChat chat = chats.findByOrder_IdAndWorker_Id(orderId, worker.getId()).orElse(null);
-        if (chat != null) return chat.getId();
+        // Повторный отклик открывает уже созданный чат.
+        WorkChat existingChat = chats.findByOrderAndWorker(order, worker);
+        if (existingChat != null) {
+            return existingChat.getId();
+        }
 
         LocalDateTime now = LocalDateTime.now();
-        chat = chats.saveAndFlush(new WorkChat(order, worker, employer, now));
-        ChatMessage firstMessage = messages.saveAndFlush(new ChatMessage(chat, worker, text.strip(), now));
+        WorkChat chat = new WorkChat(order, worker, employer, now);
+        chats.save(chat);
+
+        ChatMessage firstMessage = new ChatMessage(chat, worker, text.strip(), now);
+        messages.save(firstMessage);
+
         chat.setWorkerLastReadMessageId(firstMessage.getId());
         return chat.getId();
     }
 
+    // Список диалогов текущего пользователя.
     @Transactional(readOnly = true)
-    public List<ChatSummaryDto> list(Long userId) {
-        User user = requireUser(userId);
-        List<WorkChat> userChats = user.getRole() == UserRole.EMPLOYER
-                ? chats.findByEmployer_IdOrderByUpdatedAtDescIdDesc(userId)
-                : chats.findByWorker_IdOrderByUpdatedAtDescIdDesc(userId);
-        return userChats.stream().map(chat -> {
-            User participant = user.getRole() == UserRole.EMPLOYER ? chat.getWorker() : chat.getEmployer();
-            String name = participant.getFirstName() + " " + participant.getSurname();
-            String preview = messages.findFirstByChat_IdOrderByCreatedAtDescIdDesc(chat.getId())
-                    .map(ChatMessage::getText).orElse("");
-            long lastReadMessageId = user.getRole() == UserRole.EMPLOYER
-                    ? chat.getEmployerLastReadMessageId() : chat.getWorkerLastReadMessageId();
-            boolean unread = messages.countUnread(chat.getId(), lastReadMessageId, userId) > 0;
-            return new ChatSummaryDto(chat.getId(), chat.getOrder().getTitle(), name,
-                    preview, chat.getUpdatedAt(), unread);
-        }).toList();
+    public List<ChatSummaryDto> getChats(Long userId) {
+        User user = getUser(userId);
+        List<ChatSummaryDto> result = new ArrayList<>();
+        for (WorkChat chat : chats.getChats(user)) {
+            result.add(getSummary(chat, userId));
+        }
+        return result;
     }
 
-    @Transactional
-    public List<ChatMessageDto> messages(Long userId, long chatId) {
-        WorkChat chat = requireParticipant(userId, chatId);
-        List<ChatMessage> chatMessages = messages.findByChat_IdOrderByCreatedAtAscIdAsc(chat.getId());
-        if (!chatMessages.isEmpty()) {
-            long lastReadMessageId = chatMessages.get(chatMessages.size() - 1).getId();
-            if (chat.getWorker().getId().equals(userId)) {
-                chat.setWorkerLastReadMessageId(lastReadMessageId);
-            } else {
-                chat.setEmployerLastReadMessageId(lastReadMessageId);
+    // Для одной строки списка нужны собеседник, последний текст и отметка о новых сообщениях.
+    private ChatSummaryDto getSummary(WorkChat chat, Long userId) {
+        User partner;
+        long lastReadId;
+        if (chat.getWorker().getId().equals(userId)) {
+            partner = chat.getEmployer();
+            lastReadId = chat.getWorkerLastReadMessageId();
+        } else {
+            partner = chat.getWorker();
+            lastReadId = chat.getEmployerLastReadMessageId();
+        }
+
+        String lastText = "";
+        boolean unread = false;
+        for (ChatMessage message : messages.getMessages(chat)) {
+            lastText = message.getText();
+            boolean incoming = message.getSender().getId().equals(partner.getId());
+            if (incoming && message.getId() > lastReadId) {
+                unread = true;
             }
         }
-        return chatMessages.stream()
-                .map(message -> new ChatMessageDto(message.getId(), message.getSender().getId(),
-                        message.getSender().getFirstName() + " " + message.getSender().getSurname(),
-                        message.getText(), message.getCreatedAt()))
-                .toList();
+
+        String name = partner.getFirstName() + " " + partner.getSurname();
+        return new ChatSummaryDto(chat.getId(), chat.getOrder().getTitle(), name,
+                lastText, chat.getUpdatedAt(), unread);
     }
 
+    // При загрузке истории отмечаем её прочитанной для того, кто открыл чат.
     @Transactional
-    public void send(Long userId, long chatId, String text) {
-        User sender = requireUser(userId);
-        WorkChat chat = requireParticipant(sender.getId(), chatId);
+    public List<ChatMessageDto> getMessages(Long userId, long chatId) {
+        User user = getUser(userId);
+        WorkChat chat = getChat(user, chatId);
+        List<ChatMessage> history = messages.getMessages(chat);
+
+        List<ChatMessageDto> result = new ArrayList<>();
+        for (ChatMessage message : history) {
+            User sender = message.getSender();
+            String name = sender.getFirstName() + " " + sender.getSurname();
+            ChatMessageDto dto = new ChatMessageDto(message.getId(), sender.getId(),
+                    name, message.getText(), message.getCreatedAt());
+            result.add(dto);
+        }
+
+        if (!history.isEmpty()) {
+            ChatMessage lastMessage = history.get(history.size() - 1);
+            if (chat.getWorker().getId().equals(userId)) {
+                chat.setWorkerLastReadMessageId(lastMessage.getId());
+            } else {
+                chat.setEmployerLastReadMessageId(lastMessage.getId());
+            }
+        }
+        return result;
+    }
+
+    // Отправка сообщения в существующий чат.
+    @Transactional
+    public void sendMessage(Long userId, long chatId, String text) {
+        User sender = getUser(userId);
+        WorkChat chat = getChat(sender, chatId);
         LocalDateTime now = LocalDateTime.now();
-        messages.save(new ChatMessage(chat, sender, text.strip(), now));
+
+        ChatMessage message = new ChatMessage(chat, sender, text.strip(), now);
+        messages.save(message);
         chat.setUpdatedAt(now);
     }
 
-    private WorkChat requireParticipant(Long userId, long chatId) {
-        User user = requireUser(userId);
-        WorkChat chat = chats.findById(chatId)
-                .orElseThrow(() -> new ServiceException(NOT_FOUND, "Чат не найден"));
-        if (!chat.getWorker().getId().equals(user.getId())
-                && !chat.getEmployer().getId().equals(user.getId())) {
-            throw new ServiceException(FORBIDDEN, "Нет доступа к этому чату");
+    // Читать и писать могут только два участника чата.
+    private WorkChat getChat(User user, long chatId) {
+        WorkChat chat = chats.findById(chatId).orElse(null);
+        if (chat == null) {
+            throw new ServiceException(NOT_FOUND, "Чат не найден");
         }
-        return chat;
+
+        boolean isWorker = chat.getWorker().getId().equals(user.getId());
+        boolean isEmployer = chat.getEmployer().getId().equals(user.getId());
+        if (isWorker || isEmployer) {
+            return chat;
+        }
+        throw new ServiceException(FORBIDDEN, "Нет доступа к этому чату");
     }
 
-    private User requireUser(Long userId) {
-        if (userId == null) throw new ServiceException(UNAUTHORIZED, "Войдите в аккаунт");
-        return users.findById(userId)
-                .orElseThrow(() -> new ServiceException(UNAUTHORIZED, "Войдите в аккаунт"));
+    // Номер пользователя берём из серверной сессии.
+    private User getUser(Long userId) {
+        User user = null;
+        if (userId != null) {
+            user = users.findById(userId).orElse(null);
+        }
+        if (user == null) {
+            throw new ServiceException(UNAUTHORIZED, "Войдите в аккаунт");
+        }
+        return user;
     }
 }

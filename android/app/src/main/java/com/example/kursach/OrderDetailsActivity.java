@@ -33,6 +33,7 @@ public class OrderDetailsActivity extends AppCompatActivity {
     private View management;
     private View editButton;
     private View deleteButton;
+    private final ChatApiClient chatApi = new ChatApiClient(this);
     private long orderId;
     private boolean employer;
     private boolean changed;
@@ -154,42 +155,38 @@ public class OrderDetailsActivity extends AppCompatActivity {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.chat_apply_send, null)
                 .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(view -> {
-                    String text = message.getText().toString().trim();
-                    if (text.isEmpty()) {
-                        message.setError(getString(R.string.chat_message_required));
-                        return;
-                    }
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                    executor.execute(() -> {
-                        try {
-                            long chatId = ChatApiClient.apply(orderId, text, sessionCookie);
-                            runOnUiThread(() -> {
-                                if (isFinishing() || isDestroyed()) return;
-                                dialog.dismiss();
-                                Intent intent = new Intent(this, ChatActivity.class);
-                                intent.putExtra(ChatActivity.EXTRA_CHAT_ID, chatId);
-                                intent.putExtra(ChatActivity.EXTRA_CHAT_PARTICIPANT, "Работодатель");
-                                intent.putExtra(ChatActivity.EXTRA_CHAT_ORDER_TITLE,
-                                        ((TextView) findViewById(R.id.orderTitle)).getText().toString());
-                                intent.putExtra(ChatActivity.EXTRA_USER_ID,
-                                        getIntent().getLongExtra("user_id", 0L));
-                                intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, sessionCookie);
-                                startActivity(intent);
-                            });
-                        } catch (IOException | JSONException failure) {
-                            runOnUiThread(() -> {
-                                if (isFinishing() || isDestroyed()) return;
-                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                                String error = failure.getMessage();
-                                Toast.makeText(this, error == null || error.isEmpty()
-                                        ? getString(R.string.chat_apply_failed) : error, Toast.LENGTH_LONG).show();
-                            });
-                        }
-                    });
-                }));
         dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> apply(dialog, message));
+    }
+
+    private void apply(AlertDialog dialog, EditText message) {
+        String text = message.getText().toString().trim();
+        if (text.isEmpty()) {
+            message.setError(getString(R.string.chat_message_required));
+            return;
+        }
+        View send = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        send.setEnabled(false);
+        chatApi.apply(orderId, text, sessionCookie, chatId -> {
+            if (!dialog.isShowing()) return;
+            dialog.dismiss();
+            openChat(chatId);
+        }, error -> {
+            send.setEnabled(true);
+            if (error == null || error.isEmpty()) error = getString(R.string.chat_apply_failed);
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void openChat(long chatId) {
+        TextView title = findViewById(R.id.orderTitle);
+        Intent intent = new Intent(this, ChatActivity.class);
+        intent.putExtra(ChatActivity.EXTRA_CHAT_ID, chatId);
+        intent.putExtra(ChatActivity.EXTRA_CHAT_PARTICIPANT, "Работодатель");
+        intent.putExtra(ChatActivity.EXTRA_CHAT_ORDER_TITLE, title.getText().toString());
+        intent.putExtra(ChatActivity.EXTRA_USER_ID, getIntent().getLongExtra("user_id", 0L));
+        intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, sessionCookie);
+        startActivity(intent);
     }
 
     private void deleteVacancy() {
@@ -230,6 +227,7 @@ public class OrderDetailsActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        chatApi.close();
         executor.shutdownNow();
         super.onDestroy();
     }

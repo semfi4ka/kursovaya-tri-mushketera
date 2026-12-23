@@ -82,18 +82,17 @@ public class MainActivity extends AppCompatActivity {
     private Future<?> ordersCall;
     private Future<?> imageCall;
     private final Handler orderHandler = new Handler(Looper.getMainLooper());
-    private final Handler chatRefreshHandler = new Handler(Looper.getMainLooper());
     private final Runnable loadOrders = this::loadOrders;
-    private final Runnable refreshUnreadChats = new Runnable() {
+    private final Runnable refreshChats = new Runnable() {
         @Override
         public void run() {
-            refreshUnreadChatBadge();
-            chatRefreshHandler.postDelayed(this, 10000);
+            loadChats();
+            chatsList.postDelayed(this, 10000);
         }
     };
     private final ExecutorService ordersExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService imagesExecutor = Executors.newSingleThreadExecutor();
-    private final ExecutorService chatsExecutor = Executors.newSingleThreadExecutor();
+    private final ChatApiClient chatApi = new ChatApiClient(this);
     private final LruCache<Long, Bitmap> orderImages = new LruCache<Long, Bitmap>(12 * 1024 * 1024) {
         @Override
         protected int sizeOf(Long key, Bitmap bitmap) {
@@ -103,8 +102,7 @@ public class MainActivity extends AppCompatActivity {
     private int activePage;
     private long userId;
     private String sessionCookie;
-    private int chatRequest;
-    private boolean firstResume = true;
+    private boolean chatsLoading;
     private boolean employer;
     private ActivityResultLauncher<Intent> orderDetails;
     private JSONObject loadedProfile;
@@ -296,98 +294,58 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadChats() {
-        int request = ++chatRequest;
-        if (sessionCookie == null || userId <= 0L) {
+        if (sessionCookie == null || userId <= 0) {
             chatsList.removeAllViews();
             setUnreadChatBadge(false);
-            chatsStatus.setText(R.string.chats_login);
-            chatsStatus.setVisibility(View.VISIBLE);
+            showChatStatus(R.string.chats_login);
             return;
         }
-        chatsStatus.setText(R.string.chats_loading);
+        if (chatsLoading) return;
+        chatsLoading = true;
+        if (chatsList.getChildCount() == 0) showChatStatus(R.string.chats_loading);
+        chatApi.list(sessionCookie, this::showChats, error -> {
+            chatsLoading = false;
+            showChatStatus(R.string.chats_load_failed);
+            chatsStatus.setOnClickListener(view -> loadChats());
+        });
+    }
+
+    private void showChatStatus(int text) {
+        chatsStatus.setText(text);
         chatsStatus.setVisibility(View.VISIBLE);
-        chatsExecutor.execute(() -> {
-            List<ChatApiClient.ChatSummary> result;
-            try {
-                result = ChatApiClient.list(sessionCookie);
-            } catch (IOException | JSONException failure) {
-                runOnUiThread(() -> {
-                    if (request != chatRequest || isFinishing() || isDestroyed()) return;
-                    chatsStatus.setText(R.string.chats_load_failed);
-                    chatsStatus.setVisibility(View.VISIBLE);
-                    chatsStatus.setOnClickListener(view -> loadChats());
-                });
-                return;
-            }
-            runOnUiThread(() -> {
-                if (request != chatRequest || isFinishing() || isDestroyed()) return;
-                chatsList.removeAllViews();
-                chatsStatus.setOnClickListener(null);
-                if (result.isEmpty()) {
-                    setUnreadChatBadge(false);
-                    chatsStatus.setText(R.string.chats_empty);
-                    chatsStatus.setVisibility(View.VISIBLE);
-                    return;
-                }
-                setUnreadChatBadge(result.stream().anyMatch(chat -> chat.unread));
-                chatsStatus.setVisibility(View.GONE);
-                for (ChatApiClient.ChatSummary chat : result) {
-                    View row = getLayoutInflater().inflate(R.layout.item_chat, chatsList, false);
-                    TextView avatar = row.findViewById(R.id.chatRowAvatar);
-                    TextView participant = row.findViewById(R.id.chatRowParticipant);
-                    TextView order = row.findViewById(R.id.chatRowOrder);
-                    TextView preview = row.findViewById(R.id.chatRowPreview);
-                    View unreadBadge = row.findViewById(R.id.chatUnreadBadge);
-                    row.setTag(chat.id);
-                    participant.setText(chat.participantName);
-                    avatar.setText(chat.participantName.isEmpty()
-                            ? "?" : chat.participantName.substring(0, 1).toUpperCase());
-                    order.setText(chat.orderTitle);
-                    preview.setText(chat.lastMessage);
-                    unreadBadge.setVisibility(chat.unread ? View.VISIBLE : View.GONE);
-                    row.setOnClickListener(view -> openChat(chat));
-                    chatsList.addView(row);
-                }
-            });
-        });
     }
 
-    private void refreshUnreadChatBadge() {
-        if (sessionCookie == null || userId <= 0L) {
-            setUnreadChatBadge(false);
-            return;
+    private void showChats(List<ChatApiClient.ChatSummary> chats) {
+        chatsLoading = false;
+        chatsStatus.setOnClickListener(null);
+        chatsStatus.setVisibility(View.GONE);
+        boolean unread = false;
+        if (activePage == R.id.navChats) chatsList.removeAllViews();
+        for (ChatApiClient.ChatSummary chat : chats) {
+            if (chat.unread) unread = true;
+            if (activePage == R.id.navChats) addChat(chat);
         }
-        chatsExecutor.execute(() -> {
-            List<ChatApiClient.ChatSummary> result;
-            try {
-                result = ChatApiClient.list(sessionCookie);
-            } catch (IOException | JSONException ignored) {
-                return;
-            }
-            boolean unread = result.stream().anyMatch(chat -> chat.unread);
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                setUnreadChatBadge(unread);
-                updateChatRowBadges(result);
-            });
-        });
+        setUnreadChatBadge(unread);
+        if (chats.isEmpty()) showChatStatus(R.string.chats_empty);
     }
 
-    private void updateChatRowBadges(List<ChatApiClient.ChatSummary> chats) {
-        for (int index = 0; index < chatsList.getChildCount(); index++) {
-            View row = chatsList.getChildAt(index);
-            Object tag = row.getTag();
-            if (!(tag instanceof Long)) continue;
-            long chatId = (Long) tag;
-            for (ChatApiClient.ChatSummary chat : chats) {
-                if (chat.id != chatId) continue;
-                TextView preview = row.findViewById(R.id.chatRowPreview);
-                preview.setText(chat.lastMessage);
-                View badge = row.findViewById(R.id.chatUnreadBadge);
-                badge.setVisibility(chat.unread ? View.VISIBLE : View.GONE);
-                break;
-            }
+    private void addChat(ChatApiClient.ChatSummary chat) {
+        View row = getLayoutInflater().inflate(R.layout.item_chat, chatsList, false);
+        TextView avatar = row.findViewById(R.id.chatRowAvatar);
+        TextView participant = row.findViewById(R.id.chatRowParticipant);
+        TextView order = row.findViewById(R.id.chatRowOrder);
+        TextView preview = row.findViewById(R.id.chatRowPreview);
+
+        avatar.setText("?");
+        if (!chat.participantName.isEmpty()) {
+            avatar.setText(chat.participantName.substring(0, 1).toUpperCase());
         }
+        participant.setText(chat.participantName);
+        order.setText(chat.orderTitle);
+        preview.setText(chat.lastMessage);
+        if (chat.unread) row.findViewById(R.id.chatUnreadBadge).setVisibility(View.VISIBLE);
+        row.setOnClickListener(view -> openChat(chat));
+        chatsList.addView(row);
     }
 
     private void setUnreadChatBadge(boolean unread) {
@@ -1074,31 +1032,26 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        chatRefreshHandler.removeCallbacks(refreshUnreadChats);
-        if (sessionCookie != null) {
-            refreshUnreadChatBadge();
-            chatRefreshHandler.postDelayed(refreshUnreadChats, 10000);
-        }
-        if (firstResume) {
-            firstResume = false;
-        } else if (activePage == R.id.navChats) {
+        if (chatsList != null && sessionCookie != null) {
+            chatsList.removeCallbacks(refreshChats);
             loadChats();
+            chatsList.postDelayed(refreshChats, 10000);
         }
     }
 
     @Override
     protected void onPause() {
-        chatRefreshHandler.removeCallbacks(refreshUnreadChats);
+        if (chatsList != null) chatsList.removeCallbacks(refreshChats);
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        chatRefreshHandler.removeCallbacks(refreshUnreadChats);
+        if (chatsList != null) chatsList.removeCallbacks(refreshChats);
         orderHandler.removeCallbacks(loadOrders);
         ordersExecutor.shutdownNow();
         imagesExecutor.shutdownNow();
-        chatsExecutor.shutdownNow();
+        chatApi.close();
         profileExecutor.shutdownNow();
         super.onDestroy();
     }

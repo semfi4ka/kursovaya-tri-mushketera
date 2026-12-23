@@ -21,11 +21,13 @@ services:
     build:
       context: ./backend
     environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8081"
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/parttime?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: parttime_app
       SPRING_DATASOURCE_PASSWORD: course-app
     ports:
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:18081:8081"
     depends_on:
       mysql:
         condition: service_healthy

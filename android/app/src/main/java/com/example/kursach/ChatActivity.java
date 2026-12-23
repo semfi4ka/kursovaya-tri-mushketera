@@ -1,24 +1,16 @@
 package com.example.kursach;
 
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import org.json.JSONException;
-
-import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class ChatActivity extends AppCompatActivity {
     public static final String EXTRA_CHAT_ID = "chat_id";
@@ -26,7 +18,7 @@ public class ChatActivity extends AppCompatActivity {
     public static final String EXTRA_CHAT_ORDER_TITLE = "chat_order_title";
     public static final String EXTRA_USER_ID = "chat_user_id";
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ChatApiClient api = new ChatApiClient(this);
     private long chatId;
     private long userId;
     private String sessionCookie;
@@ -36,15 +28,8 @@ public class ChatActivity extends AppCompatActivity {
     private TextView status;
     private TextView sendButton;
     private boolean messagesLoading;
-    private int displayedMessageCount = -1;
-    private final Handler refreshHandler = new Handler(Looper.getMainLooper());
-    private final Runnable refreshMessages = new Runnable() {
-        @Override
-        public void run() {
-            loadMessages(false);
-            refreshHandler.postDelayed(this, 5000);
-        }
-    };
+    private boolean chatVisible;
+    private final Runnable refresh = this::refreshMessages;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,10 +43,11 @@ public class ChatActivity extends AppCompatActivity {
             return;
         }
 
-        ((TextView) findViewById(R.id.chatParticipant)).setText(
-                getIntent().getStringExtra(EXTRA_CHAT_PARTICIPANT));
-        ((TextView) findViewById(R.id.chatOrderTitle)).setText(
-                getIntent().getStringExtra(EXTRA_CHAT_ORDER_TITLE));
+        TextView participant = findViewById(R.id.chatParticipant);
+        TextView order = findViewById(R.id.chatOrderTitle);
+        participant.setText(getIntent().getStringExtra(EXTRA_CHAT_PARTICIPANT));
+        order.setText(getIntent().getStringExtra(EXTRA_CHAT_ORDER_TITLE));
+
         messageList = findViewById(R.id.chatMessageList);
         messageScroll = findViewById(R.id.chatMessageScroll);
         messageInput = findViewById(R.id.chatMessageInput);
@@ -69,56 +55,52 @@ public class ChatActivity extends AppCompatActivity {
         sendButton = findViewById(R.id.chatSendButton);
         findViewById(R.id.chatBack).setOnClickListener(view -> finish());
         sendButton.setOnClickListener(view -> sendMessage());
-        loadMessages(true);
+        showStatus(getString(R.string.chat_loading));
     }
 
-    private void loadMessages(boolean showLoading) {
-        if (messagesLoading) return;
+    private void refreshMessages() {
+        if (!chatVisible) return;
+        loadMessages();
+        messageList.postDelayed(refresh, 5000);
+    }
+
+    private void loadMessages() {
+        if (!chatVisible || messagesLoading || !sendButton.isEnabled()) return;
         messagesLoading = true;
-        if (showLoading) {
-            status.setText(R.string.chat_loading);
-            status.setVisibility(View.VISIBLE);
-        }
-        executor.execute(() -> {
-            List<ChatApiClient.ChatMessage> messages;
-            try {
-                messages = ChatApiClient.messages(chatId, sessionCookie);
-            } catch (IOException | JSONException failure) {
-                runOnUiThread(() -> {
-                    messagesLoading = false;
-                    showStatus(failure.getMessage() == null
-                            ? getString(R.string.chat_load_failed) : failure.getMessage());
-                });
-                return;
-            }
-            runOnUiThread(() -> {
-                messagesLoading = false;
-                if (isFinishing() || isDestroyed()) return;
-                if (displayedMessageCount != messages.size()) {
-                    messageList.removeAllViews();
-                    for (ChatApiClient.ChatMessage message : messages) addMessage(message);
-                    displayedMessageCount = messages.size();
-                    messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
-                }
-                status.setVisibility(messages.isEmpty() ? View.VISIBLE : View.GONE);
-                if (messages.isEmpty()) status.setText(R.string.chat_empty);
-            });
+        api.messages(chatId, sessionCookie, this::showMessages, error -> {
+            messagesLoading = false;
+            if (error == null || error.isEmpty()) error = getString(R.string.chat_load_failed);
+            showStatus(error);
         });
     }
 
+    private void showMessages(List<ChatApiClient.ChatMessage> messages) {
+        messagesLoading = false;
+        status.setVisibility(View.GONE);
+        if (messages.isEmpty()) {
+            messageList.removeAllViews();
+            showStatus(getString(R.string.chat_empty));
+            return;
+        }
+
+        // В этом чате сообщения только добавляются.
+        if (messages.size() == messageList.getChildCount()) return;
+        messageList.removeAllViews();
+        for (ChatApiClient.ChatMessage message : messages) {
+            addMessage(message);
+        }
+        messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
     private void addMessage(ChatApiClient.ChatMessage message) {
-        TextView bubble = new TextView(this);
+        TextView bubble = (TextView) getLayoutInflater().inflate(R.layout.item_message, messageList, false);
         bubble.setText(message.text);
-        bubble.setTextColor(getColor(R.color.nav_active));
-        bubble.setTextSize(16);
-        bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
-        boolean mine = message.senderId == userId;
-        bubble.setBackgroundResource(mine ? R.drawable.chat_bubble_mine : R.drawable.chat_bubble_other);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.gravity = mine ? Gravity.END : Gravity.START;
-        params.setMargins(dp(10), dp(4), dp(10), dp(4));
-        messageList.addView(bubble, params);
+        if (message.senderId == userId) {
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) bubble.getLayoutParams();
+            params.gravity = Gravity.END;
+            bubble.setBackgroundResource(R.drawable.chat_bubble_mine);
+        }
+        messageList.addView(bubble);
     }
 
     private void sendMessage() {
@@ -127,55 +109,45 @@ public class ChatActivity extends AppCompatActivity {
             messageInput.setError(getString(R.string.chat_message_required));
             return;
         }
+
         sendButton.setEnabled(false);
         status.setVisibility(View.GONE);
-        executor.execute(() -> {
-            try {
-                ChatApiClient.send(chatId, text, sessionCookie);
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    messageInput.setText("");
-                    sendButton.setEnabled(true);
-                    loadMessages(true);
-                });
-            } catch (IOException | JSONException failure) {
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    sendButton.setEnabled(true);
-                    showStatus(failure.getMessage() == null
-                            ? getString(R.string.chat_send_failed) : failure.getMessage());
-                });
+        api.send(chatId, text, sessionCookie, () -> {
+            sendButton.setEnabled(true);
+            if (messageInput.getText().toString().trim().equals(text)) {
+                messageInput.setText("");
             }
+            loadMessages();
+        }, error -> {
+            sendButton.setEnabled(true);
+            if (error == null || error.isEmpty()) error = getString(R.string.chat_send_failed);
+            showStatus(error);
         });
     }
 
     private void showStatus(String message) {
-        if (isFinishing() || isDestroyed()) return;
         status.setText(message);
         status.setVisibility(View.VISIBLE);
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        refreshHandler.removeCallbacks(refreshMessages);
-        refreshHandler.postDelayed(refreshMessages, 5000);
+        if (isFinishing()) return;
+        chatVisible = true;
+        refreshMessages();
     }
 
     @Override
     protected void onPause() {
-        refreshHandler.removeCallbacks(refreshMessages);
+        chatVisible = false;
+        if (messageList != null) messageList.removeCallbacks(refresh);
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        refreshHandler.removeCallbacks(refreshMessages);
-        executor.shutdownNow();
+        api.close();
         super.onDestroy();
     }
 }
