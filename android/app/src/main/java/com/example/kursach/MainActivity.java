@@ -139,11 +139,7 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         ActivityResultLauncher<Intent> createVacancy = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(), result -> {
                     if (result.getResultCode() != RESULT_OK) return;
-                    selectedCity = "";
-                    minPrice = -1;
-                    maxPrice = -1;
-                    remoteOnly = false;
-                    onSiteOnly = false;
+                    resetOrderFilters();
                     searchInput.setText("");
                     setMapMode(false);
                     showPage(R.id.navOrders);
@@ -989,25 +985,26 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         if (minPrice >= 0) minPriceInput.setText(String.valueOf(minPrice));
         if (maxPrice >= 0) maxPriceInput.setText(String.valueOf(maxPrice));
 
-        androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Фильтры")
                 .setView(content)
                 .setPositiveButton("Применить", null)
-                .setNeutralButton("Сбросить", null)
+                .setNeutralButton("Сбросить", (ignored, which) -> {
+                    resetOrderFilters();
+                    scheduleOrders(0);
+                })
                 .setNegativeButton("Отмена", null)
                 .create();
         dialog.setOnShowListener(ignored -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawableResource(R.drawable.dialog_rounded_background);
             }
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                String minText = minPriceInput.getText().toString().trim();
-                String maxText = maxPriceInput.getText().toString().trim();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 int newMin;
                 int newMax;
                 try {
-                    newMin = parsePrice(minText);
-                    newMax = parsePrice(maxText);
+                    newMin = parsePrice(minPriceInput.getText().toString().trim());
+                    newMax = parsePrice(maxPriceInput.getText().toString().trim());
                 } catch (NumberFormatException invalidPrice) {
                     Toast.makeText(this, "Введите корректную цену", Toast.LENGTH_SHORT).show();
                     return;
@@ -1025,22 +1022,16 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
                 scheduleOrders(0);
                 dialog.dismiss();
             });
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                selectedCity = "";
-                minPrice = -1;
-                maxPrice = -1;
-                remoteOnly = false;
-                onSiteOnly = false;
-                citySpinner.setSelection(0);
-                remoteCheckBox.setChecked(false);
-                onSiteCheckBox.setChecked(false);
-                minPriceInput.setText("");
-                maxPriceInput.setText("");
-                scheduleOrders(0);
-                dialog.dismiss();
-            });
         });
         dialog.show();
+    }
+
+    private void resetOrderFilters() {
+        selectedCity = "";
+        minPrice = -1;
+        maxPrice = -1;
+        remoteOnly = false;
+        onSiteOnly = false;
     }
 
     private int parsePrice(String value) {
