@@ -16,8 +16,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
-
 @RestController
 @RequestMapping("/api")
 public class AuthController {
@@ -30,8 +28,8 @@ public class AuthController {
     }
 
     @GetMapping("/health")
-    public Map<String, String> health() {
-        return Map.of("status", "ok");
+    public HealthResponse health() {
+        return new HealthResponse("ok");
     }
 
     @PostMapping("/auth/register")
@@ -64,4 +62,6 @@ public class AuthController {
         http.getSession(true).setAttribute(AUTHENTICATED_USER_ID, account.userId());
         return account;
     }
+
+    public record HealthResponse(String status) { }
 }

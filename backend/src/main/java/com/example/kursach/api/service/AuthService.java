@@ -36,14 +36,25 @@ public class AuthService {
             throw new ServiceException(CONFLICT, DUPLICATE_ACCOUNT);
         }
 
+        String patronymic = request.patronymic();
+        if (isBlank(patronymic)) {
+            patronymic = null;
+        } else {
+            patronymic = patronymic.trim();
+        }
+
         User user = new User(request.surname().trim(), request.firstName().trim(),
-                isBlank(request.patronymic()) ? null : request.patronymic().trim(), request.birthDate(),
+                patronymic, request.birthDate(),
                 username, request.phone(), email, passwordEncoder.encode(request.password()), role);
         try {
-            return toResponse(users.saveAndFlush(user));
+            return toResponse(users.save(user));
         } catch (DataIntegrityViolationException failure) {
-            if (failure.getMostSpecificCause() instanceof SQLException sql && sql.getErrorCode() == MYSQL_DUPLICATE_KEY) {
-                throw new ServiceException(CONFLICT, DUPLICATE_ACCOUNT);
+            Throwable cause = failure.getMostSpecificCause();
+            if (cause instanceof SQLException) {
+                SQLException sqlError = (SQLException) cause;
+                if (sqlError.getErrorCode() == MYSQL_DUPLICATE_KEY) {
+                    throw new ServiceException(CONFLICT, DUPLICATE_ACCOUNT);
+                }
             }
             throw failure;
         }
@@ -52,8 +63,10 @@ public class AuthService {
     public AuthResponseDto login(LoginRequestDto request) {
         String identifier = request.identifier().trim();
         User user = users.findFirstByUsernameIgnoreCaseOrEmailIgnoreCase(identifier, identifier)
-                .filter(credentials -> passwordEncoder.matches(request.password(), credentials.getPasswordHash()))
-                .orElseThrow(() -> new ServiceException(UNAUTHORIZED, "Неверный логин/email или пароль"));
+                .orElse(null);
+        if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw new ServiceException(UNAUTHORIZED, "Неверный логин/email или пароль");
+        }
         return toResponse(user);
     }
 

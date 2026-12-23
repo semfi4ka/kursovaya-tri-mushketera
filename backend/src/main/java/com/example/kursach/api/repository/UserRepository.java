@@ -24,16 +24,6 @@ public interface UserRepository
     @Query("SELECT u FROM User u WHERE u.id = :userId")
     Optional<User> findByIdForPublication(@Param("userId") long userId);
 
-    @Modifying
-    @Transactional
-    @Query("""
-            UPDATE User u SET u.surname = :surname, u.firstName = :firstName, u.patronymic = :patronymic,
-                               u.about = :about, u.clientNotes = :clientNotes WHERE u.id = :userId
-            """)
-    int updateProfile(@Param("userId") long userId, @Param("surname") String surname,
-                      @Param("firstName") String firstName, @Param("patronymic") String patronymic,
-                      @Param("about") String about, @Param("clientNotes") String clientNotes);
-
     @Query(value = """
             SELECT profile_photo AS photoBytes, profile_photo_content_type AS contentType
             FROM users WHERE id = :userId

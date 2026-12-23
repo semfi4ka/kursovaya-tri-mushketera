@@ -28,7 +28,7 @@ import java.util.concurrent.Executors;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-public class AuthActivity extends AppCompatActivity {
+public class AuthActivity extends AppCompatActivity implements View.OnClickListener {
     private ScrollView authRoot;
     private LinearLayout loginPanel;
     private LinearLayout registrationPanel;
@@ -81,15 +81,15 @@ public class AuthActivity extends AppCompatActivity {
         registerUsername = findViewById(R.id.registerUsername);
         registerPassword = findViewById(R.id.registerPassword);
 
-        findViewById(R.id.openRegistration).setOnClickListener(view -> showRegistration(false));
-        findViewById(R.id.openEmployerRegistration).setOnClickListener(view -> showRegistration(true));
-        findViewById(R.id.openLogin).setOnClickListener(view -> showLogin());
-        findViewById(R.id.loginButton).setOnClickListener(view -> validateLoginForm());
-        findViewById(R.id.guestButton).setOnClickListener(view -> openGuestMode());
-        findViewById(R.id.nextRegistrationStep).setOnClickListener(view -> validateProfileStep());
-        findViewById(R.id.previousRegistrationStep).setOnClickListener(view -> showRegistrationStep(1));
-        findViewById(R.id.registerButton).setOnClickListener(view -> validateAccountStep());
-        registerDateOfBirth.setOnClickListener(view -> showDatePicker());
+        findViewById(R.id.openRegistration).setOnClickListener(this);
+        findViewById(R.id.openEmployerRegistration).setOnClickListener(this);
+        findViewById(R.id.openLogin).setOnClickListener(this);
+        findViewById(R.id.loginButton).setOnClickListener(this);
+        findViewById(R.id.guestButton).setOnClickListener(this);
+        findViewById(R.id.nextRegistrationStep).setOnClickListener(this);
+        findViewById(R.id.previousRegistrationStep).setOnClickListener(this);
+        findViewById(R.id.registerButton).setOnClickListener(this);
+        registerDateOfBirth.setOnClickListener(this);
 
         if (savedInstanceState != null) {
             long birthDateMillis = savedInstanceState.getLong("registration_birth_date", -1L);
@@ -121,12 +121,40 @@ public class AuthActivity extends AppCompatActivity {
             }
         });
 
-        ViewCompat.setOnApplyWindowInsetsListener(authRoot, (view, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            view.setPadding(systemBars.left + dp(24), systemBars.top + dp(18),
-                    systemBars.right + dp(24), systemBars.bottom + dp(28));
-            return insets;
+        ViewCompat.setOnApplyWindowInsetsListener(authRoot,
+                new androidx.core.view.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsetsCompat onApplyWindowInsets(View view, WindowInsetsCompat insets) {
+                Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                view.setPadding(systemBars.left + dp(24), systemBars.top + dp(18),
+                        systemBars.right + dp(24), systemBars.bottom + dp(28));
+                return insets;
+            }
         });
+    }
+
+    @Override
+    public void onClick(View view) {
+        int id = view.getId();
+        if (id == R.id.openRegistration) {
+            showRegistration(false);
+        } else if (id == R.id.openEmployerRegistration) {
+            showRegistration(true);
+        } else if (id == R.id.openLogin) {
+            showLogin();
+        } else if (id == R.id.loginButton) {
+            validateLoginForm();
+        } else if (id == R.id.guestButton) {
+            openGuestMode();
+        } else if (id == R.id.nextRegistrationStep) {
+            validateProfileStep();
+        } else if (id == R.id.previousRegistrationStep) {
+            showRegistrationStep(1);
+        } else if (id == R.id.registerButton) {
+            validateAccountStep();
+        } else if (id == R.id.registerDateOfBirth) {
+            showDatePicker();
+        }
     }
 
     private void showRegistration(boolean employer) {
@@ -148,29 +176,54 @@ public class AuthActivity extends AppCompatActivity {
     private void showRegistrationStep(int step) {
         registrationStep = step;
         boolean firstStep = step == 1;
-        registrationStepOne.setVisibility(firstStep ? View.VISIBLE : View.GONE);
-        registrationStepTwo.setVisibility(firstStep ? View.GONE : View.VISIBLE);
-        findViewById(R.id.previousRegistrationStep).setVisibility(firstStep ? View.GONE : View.VISIBLE);
-        registrationStepLabel.setText(firstStep ? "ШАГ 1 ИЗ 2" : "ШАГ 2 ИЗ 2");
+        if (firstStep) {
+            registrationStepOne.setVisibility(View.VISIBLE);
+            registrationStepTwo.setVisibility(View.GONE);
+            findViewById(R.id.previousRegistrationStep).setVisibility(View.GONE);
+            registrationStepLabel.setText("ШАГ 1 ИЗ 2");
+        } else {
+            registrationStepOne.setVisibility(View.GONE);
+            registrationStepTwo.setVisibility(View.VISIBLE);
+            findViewById(R.id.previousRegistrationStep).setVisibility(View.VISIBLE);
+            registrationStepLabel.setText("ШАГ 2 ИЗ 2");
+        }
         registrationProgressOne.setBackgroundResource(R.drawable.auth_progress_active);
-        registrationProgressTwo.setBackgroundResource(firstStep
-                ? R.drawable.auth_progress_inactive : R.drawable.auth_progress_active);
-        authTitle.setText(employerRegistration ? getString(R.string.employer_registration)
-                : firstStep ? "Личные данные" : "Данные для входа");
-        authSubtitle.setText(firstStep
-                ? "Укажите имя и дату рождения"
-                : "Добавьте контакты и придумайте данные для входа");
+        if (firstStep) {
+            registrationProgressTwo.setBackgroundResource(R.drawable.auth_progress_inactive);
+        } else {
+            registrationProgressTwo.setBackgroundResource(R.drawable.auth_progress_active);
+        }
+        if (employerRegistration) {
+            authTitle.setText(getString(R.string.employer_registration));
+        } else if (firstStep) {
+            authTitle.setText("Личные данные");
+        } else {
+            authTitle.setText("Данные для входа");
+        }
+        if (firstStep) {
+            authSubtitle.setText("Укажите имя и дату рождения");
+        } else {
+            authSubtitle.setText("Добавьте контакты и придумайте данные для входа");
+        }
         authRoot.smoothScrollTo(0, 0);
     }
 
     private void showDatePicker() {
-        Calendar initialDate = selectedBirthDate == null ? Calendar.getInstance() : selectedBirthDate;
-        if (selectedBirthDate == null) initialDate.add(Calendar.YEAR, -18);
-        DatePickerDialog dialog = new DatePickerDialog(this, (picker, year, month, day) -> {
-            selectedBirthDate = Calendar.getInstance();
-            selectedBirthDate.set(year, month, day, 0, 0, 0);
-            selectedBirthDate.set(Calendar.MILLISECOND, 0);
-            showSelectedBirthDate();
+        Calendar initialDate;
+        if (selectedBirthDate == null) {
+            initialDate = Calendar.getInstance();
+            initialDate.add(Calendar.YEAR, -18);
+        } else {
+            initialDate = selectedBirthDate;
+        }
+        DatePickerDialog dialog = new DatePickerDialog(this, new DatePickerDialog.OnDateSetListener() {
+            @Override
+            public void onDateSet(android.widget.DatePicker picker, int year, int month, int day) {
+                selectedBirthDate = Calendar.getInstance();
+                selectedBirthDate.set(year, month, day, 0, 0, 0);
+                selectedBirthDate.set(Calendar.MILLISECOND, 0);
+                showSelectedBirthDate();
+            }
         }, initialDate.get(Calendar.YEAR), initialDate.get(Calendar.MONTH),
                 initialDate.get(Calendar.DAY_OF_MONTH));
         dialog.getDatePicker().setMaxDate(System.currentTimeMillis());
@@ -280,35 +333,50 @@ public class AuthActivity extends AppCompatActivity {
             Toast.makeText(this, "Не удалось подготовить запрос", Toast.LENGTH_SHORT).show();
             return;
         }
-        String path = employerRegistration ? "/api/auth/register/employer" : "/api/auth/register";
+        String path;
+        if (employerRegistration) {
+            path = "/api/auth/register/employer";
+        } else {
+            path = "/api/auth/register";
+        }
         sendAuthRequest(path, payload, findViewById(R.id.registerButton));
     }
 
     private void sendAuthRequest(String path, JSONObject payload, TextView submitButton) {
         submitButton.setEnabled(false);
         submitButton.setAlpha(0.6f);
-        apiExecutor.execute(() -> {
-            AuthApiClient.Result result = AuthApiClient.postJson(path, payload);
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                submitButton.setEnabled(true);
-                submitButton.setAlpha(1f);
-                if (!result.successful) {
-                    Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
-                    return;
-                }
-                Intent intent = new Intent(this, MainActivity.class);
-                intent.putExtra("user_id", result.userId);
-                intent.putExtra(AuthApiClient.EXTRA_ROLE, result.role);
-                intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, result.sessionCookie);
-                startActivity(intent);
-                finish();
-            });
+        apiExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final AuthApiClient.Result result = AuthApiClient.postJson(path, payload);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed()) return;
+                        submitButton.setEnabled(true);
+                        submitButton.setAlpha(1f);
+                        if (!result.successful) {
+                            Toast.makeText(AuthActivity.this, result.message,
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        Intent intent = new Intent(AuthActivity.this, MainActivity.class);
+                        intent.putExtra("user_id", result.userId);
+                        intent.putExtra(AuthApiClient.EXTRA_ROLE, result.role);
+                        intent.putExtra(AuthApiClient.EXTRA_SESSION_COOKIE, result.sessionCookie);
+                        startActivity(intent);
+                        finish();
+                    }
+                });
+            }
         });
     }
 
     private boolean isValidEmail(String email) {
-        return !TextUtils.isEmpty(email) && Patterns.EMAIL_ADDRESS.matcher(email).matches();
+        if (TextUtils.isEmpty(email)) {
+            return false;
+        }
+        return Patterns.EMAIL_ADDRESS.matcher(email).matches();
     }
 
     private int dp(int value) {

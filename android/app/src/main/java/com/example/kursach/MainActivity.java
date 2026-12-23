@@ -35,13 +35,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.CompletableFuture;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -56,7 +53,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.maplibre.android.MapLibre;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements View.OnClickListener {
     private static final String ACTIVE_PAGE = "active_page";
     private static final String MAP_OPEN = "map_open";
     private static final String MAP_VIEW_STATE = "map_view_state";
@@ -126,9 +123,12 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
-        userId = savedInstanceState == null
-                ? getIntent().getLongExtra("user_id", 0L)
-                : savedInstanceState.getLong("profile_user_id", getIntent().getLongExtra("user_id", 0L));
+        if (savedInstanceState == null) {
+            userId = getIntent().getLongExtra("user_id", 0L);
+        } else {
+            userId = savedInstanceState.getLong("profile_user_id",
+                    getIntent().getLongExtra("user_id", 0L));
+        }
         sessionCookie = getIntent().getStringExtra(AuthApiClient.EXTRA_SESSION_COOKIE);
         employer = sessionCookie != null && "EMPLOYER".equals(getIntent().getStringExtra(AuthApiClient.EXTRA_ROLE));
         orderDetails = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -167,7 +167,13 @@ public class MainActivity extends AppCompatActivity {
             remoteOnly = savedInstanceState.getBoolean("order_remote");
             onSiteOnly = savedInstanceState.getBoolean("order_on_site");
         }
-        photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), this::onPhotoSelected);
+        photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(),
+                new androidx.activity.result.ActivityResultCallback<Uri>() {
+                    @Override
+                    public void onActivityResult(Uri uri) {
+                        onPhotoSelected(uri);
+                    }
+                });
         searchInput = findViewById(R.id.searchInput);
         chatsList = findViewById(R.id.chatsList);
         chatsStatus = findViewById(R.id.chatsStatus);
@@ -176,7 +182,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.navOrders).setOnClickListener(v -> showPage(R.id.navOrders));
         findViewById(R.id.navChats).setOnClickListener(v -> showPage(R.id.navChats));
         findViewById(R.id.navBalance).setOnClickListener(v -> showPage(R.id.navBalance));
-        findViewById(R.id.navProfile).setOnClickListener(v -> showPage(R.id.navProfile));
+        findViewById(R.id.navProfile).setOnClickListener(this);
         findViewById(R.id.navSupport).setOnClickListener(v -> showPage(R.id.navSupport));
         bindProfileActions();
         findViewById(R.id.supportHelp).setOnClickListener(v ->
@@ -366,76 +372,116 @@ public class MainActivity extends AppCompatActivity {
     private void bindProfileActions() {
         profilePhotoView = findViewById(R.id.profilePhoto);
         profilePhotoButton = findViewById(R.id.profilePhotoButton);
-        profilePhotoButton.setOnClickListener(v -> {
+        profilePhotoButton.setOnClickListener(this);
+        findViewById(R.id.profileGuestLogin).setOnClickListener(this);
+        findViewById(R.id.profileIntroAction).setOnClickListener(this);
+        findViewById(R.id.profileEditName).setOnClickListener(this);
+        findViewById(R.id.profileEditAbout).setOnClickListener(this);
+        findViewById(R.id.profileEditClientNotes).setOnClickListener(this);
+        findViewById(R.id.profileStatistics).setOnClickListener(this);
+        findViewById(R.id.profileShare).setOnClickListener(this);
+        findViewById(R.id.profileSettings).setOnClickListener(this);
+        findViewById(R.id.profileClientNotesHeader).setOnClickListener(this);
+    }
+
+    @Override
+    public void onClick(View view) {
+        int id = view.getId();
+        if (id == R.id.navProfile) {
+            showPage(R.id.navProfile);
+        } else if (id == R.id.profilePhotoButton) {
             if (userId <= 0L) {
-                Toast.makeText(this, "Войдите в аккаунт, чтобы добавить фото", Toast.LENGTH_SHORT).show();
-                return;
+                Toast.makeText(this, "Войдите в аккаунт, чтобы добавить фото",
+                        Toast.LENGTH_SHORT).show();
+            } else {
+                photoPicker.launch("image/*");
             }
-            photoPicker.launch("image/*");
-        });
-        findViewById(R.id.profileGuestLogin).setOnClickListener(v -> openLoginFromProfile());
-        findViewById(R.id.profileIntroAction).setOnClickListener(v -> showProfileEditor());
-        findViewById(R.id.profileEditName).setOnClickListener(v -> showProfileEditor());
-        findViewById(R.id.profileEditAbout).setOnClickListener(v -> showProfileEditor());
-        findViewById(R.id.profileEditClientNotes).setOnClickListener(v -> showProfileEditor());
-        findViewById(R.id.profileStatistics).setOnClickListener(v ->
-                new AlertDialog.Builder(this)
-                        .setTitle("Моя статистика")
-                        .setMessage("Оценки и отзывы появятся после первых выполненных заказов.")
-                        .setPositiveButton("Понятно", null)
-                        .show());
-        findViewById(R.id.profileShare).setOnClickListener(v -> shareProfile());
-        findViewById(R.id.profileSettings).setOnClickListener(v -> showProfileSettings());
-        findViewById(R.id.profileClientNotesHeader).setOnClickListener(v -> toggleClientNotes());
+        } else if (id == R.id.profileGuestLogin) {
+            openLoginFromProfile();
+        } else if (id == R.id.profileIntroAction
+                || id == R.id.profileEditName
+                || id == R.id.profileEditAbout
+                || id == R.id.profileEditClientNotes) {
+            showProfileEditor();
+        } else if (id == R.id.profileStatistics) {
+            showProfileStatistics();
+        } else if (id == R.id.profileShare) {
+            shareProfile();
+        } else if (id == R.id.profileSettings) {
+            showProfileSettings();
+        } else if (id == R.id.profileClientNotesHeader) {
+            toggleClientNotes();
+        }
+    }
+
+    private void showProfileStatistics() {
+        new AlertDialog.Builder(this)
+                .setTitle("Моя статистика")
+                .setMessage("Оценки и отзывы появятся после первых выполненных заказов.")
+                .setPositiveButton("Понятно", null)
+                .show();
     }
 
     private void showProfile() {
         boolean signedIn = userId > 0L;
-        findViewById(R.id.profileGuestState).setVisibility(signedIn ? View.GONE : View.VISIBLE);
-        findViewById(R.id.profileSections).setVisibility(signedIn ? View.VISIBLE : View.GONE);
+        if (signedIn) {
+            findViewById(R.id.profileGuestState).setVisibility(View.GONE);
+            findViewById(R.id.profileSections).setVisibility(View.VISIBLE);
+        } else {
+            findViewById(R.id.profileGuestState).setVisibility(View.VISIBLE);
+            findViewById(R.id.profileSections).setVisibility(View.GONE);
+        }
         if (signedIn && !profileLoaded && !profileLoading) loadProfile();
     }
 
     private void loadProfile() {
         profileLoading = true;
         ((TextView) findViewById(R.id.profileFullName)).setText("Загрузка анкеты…");
-        profileExecutor.execute(() -> {
-            JSONObject profile = null;
-            Bitmap photo = null;
-            Exception failure = null;
-            try {
-                profile = ProfileApiClient.loadProfile(userId);
-                if (profile.optBoolean("hasPhoto")) {
-                    try {
-                        byte[] imageBytes = ProfileApiClient.loadPhoto(userId);
-                        if (imageBytes != null) {
-                            photo = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+        profileExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject profile = null;
+                Bitmap photo = null;
+                Exception failure = null;
+                try {
+                    profile = ProfileApiClient.loadProfile(userId);
+                    if (profile.optBoolean("hasPhoto")) {
+                        try {
+                            byte[] imageBytes = ProfileApiClient.loadPhoto(userId);
+                            if (imageBytes != null) {
+                                photo = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+                            }
+                        } catch (IOException ignored) {
+                            // Keep profile details available if the photo request fails.
                         }
-                    } catch (IOException ignored) {
-                        // Keep the profile details available even if its photo cannot be fetched.
                     }
+                } catch (IOException | JSONException exception) {
+                    failure = exception;
                 }
-            } catch (IOException | JSONException exception) {
-                failure = exception;
+                final JSONObject resultProfile = profile;
+                final Bitmap resultPhoto = photo;
+                final Exception resultFailure = failure;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        profileLoading = false;
+                        if (isFinishing()) return;
+                        if (resultFailure != null || resultProfile == null) {
+                            profileLoaded = false;
+                            ((TextView) findViewById(R.id.profileFullName))
+                                    .setText("Не удалось загрузить анкету");
+                            Toast.makeText(MainActivity.this,
+                                    "Проверьте подключение к локальному серверу и откройте анкету ещё раз",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        loadedProfile = resultProfile;
+                        profileBitmap = resultPhoto;
+                        profileLoaded = true;
+                        renderProfile();
+                    }
+                });
             }
-            JSONObject resultProfile = profile;
-            Bitmap resultPhoto = photo;
-            Exception resultFailure = failure;
-            runOnUiThread(() -> {
-                profileLoading = false;
-                if (isFinishing()) return;
-                if (resultFailure != null || resultProfile == null) {
-                    profileLoaded = false;
-                    ((TextView) findViewById(R.id.profileFullName)).setText("Не удалось загрузить анкету");
-                    Toast.makeText(this, "Проверьте подключение к локальному серверу и откройте анкету ещё раз",
-                            Toast.LENGTH_LONG).show();
-                    return;
-                }
-                loadedProfile = resultProfile;
-                profileBitmap = resultPhoto;
-                profileLoaded = true;
-                renderProfile();
-            });
         });
     }
 
@@ -456,15 +502,25 @@ public class MainActivity extends AppCompatActivity {
                 .setText("Почта · " + loadedProfile.optString("email", ""));
 
         String about = profileText("about").trim();
-        ((TextView) findViewById(R.id.profileAboutText)).setText(about.isEmpty()
-                ? (employer ? getString(R.string.employer_profile_about_hint)
-                        : "Добавьте пару слов о себе, своих навыках и желаемой подработке.") : about);
+        TextView aboutView = findViewById(R.id.profileAboutText);
+        if (about.isEmpty()) {
+            if (employer) {
+                aboutView.setText(getString(R.string.employer_profile_about_hint));
+            } else {
+                aboutView.setText("Добавьте пару слов о себе, своих навыках и желаемой подработке.");
+            }
+        } else {
+            aboutView.setText(about);
+        }
         String clientNotes = profileText("clientNotes").trim();
-        ((TextView) findViewById(R.id.profileClientNotesText)).setText(clientNotes.isEmpty()
-                ? "Напишите, что поможет заказчику подготовиться к работе с вами."
-                : clientNotes);
-        ((TextView) findViewById(R.id.profileEditClientNotes)).setText(clientNotes.isEmpty()
-                ? "Добавить информацию" : "Изменить информацию");
+        if (clientNotes.isEmpty()) {
+            ((TextView) findViewById(R.id.profileClientNotesText))
+                    .setText("Напишите, что поможет заказчику подготовиться к работе с вами.");
+            ((TextView) findViewById(R.id.profileEditClientNotes)).setText("Добавить информацию");
+        } else {
+            ((TextView) findViewById(R.id.profileClientNotesText)).setText(clientNotes);
+            ((TextView) findViewById(R.id.profileEditClientNotes)).setText("Изменить информацию");
+        }
 
         if (profileBitmap != null) {
             profilePhotoView.setImageTintList(null);
@@ -477,7 +533,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         boolean needsProfileDetails = !loadedProfile.optBoolean("hasPhoto") || about.isEmpty();
-        findViewById(R.id.profileIntroCard).setVisibility(!employer && needsProfileDetails ? View.VISIBLE : View.GONE);
+        if (!employer && needsProfileDetails) {
+            findViewById(R.id.profileIntroCard).setVisibility(View.VISIBLE);
+        } else {
+            findViewById(R.id.profileIntroCard).setVisibility(View.GONE);
+        }
         TextView introTitle = findViewById(R.id.profileIntroTitle);
         TextView introText = findViewById(R.id.profileIntroText);
         TextView introAction = findViewById(R.id.profileIntroAction);
@@ -507,23 +567,32 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String profileText(String key) {
-        if (loadedProfile == null || loadedProfile.isNull(key)) return "";
+        if (loadedProfile == null || loadedProfile.isNull(key)) {
+            return "";
+        }
         return loadedProfile.optString(key, "");
     }
 
     private String formatBirthDate(String value) {
-        if (value == null || value.length() < 10) return "Не указана";
+        if (value == null || value.length() < 10) {
+            return "Не указана";
+        }
         return value.substring(8, 10) + "." + value.substring(5, 7) + "." + value.substring(0, 4);
     }
 
     private void toggleClientNotes() {
         clientNotesExpanded = !clientNotesExpanded;
-        findViewById(R.id.profileClientNotesBody)
-                .setVisibility(clientNotesExpanded ? View.VISIBLE : View.GONE);
-        ((TextView) findViewById(R.id.profileClientNotesToggle))
-                .setText(clientNotesExpanded ? "−" : "＋");
-        findViewById(R.id.profileClientNotesHeader).setContentDescription(
-                clientNotesExpanded ? "Свернуть информацию для заказчика" : "Развернуть информацию для заказчика");
+        if (clientNotesExpanded) {
+            findViewById(R.id.profileClientNotesBody).setVisibility(View.VISIBLE);
+            ((TextView) findViewById(R.id.profileClientNotesToggle)).setText("−");
+            findViewById(R.id.profileClientNotesHeader)
+                    .setContentDescription("Свернуть информацию для заказчика");
+        } else {
+            findViewById(R.id.profileClientNotesBody).setVisibility(View.GONE);
+            ((TextView) findViewById(R.id.profileClientNotesToggle)).setText("＋");
+            findViewById(R.id.profileClientNotesHeader)
+                    .setContentDescription("Развернуть информацию для заказчика");
+        }
     }
 
     private void showProfileSettings() {
@@ -531,12 +600,24 @@ public class MainActivity extends AppCompatActivity {
             openLoginFromProfile();
             return;
         }
+        String title = "Настройки анкеты";
+        String editLabel = "Редактировать анкету";
+        if (employer) {
+            title = getString(R.string.employer_profile_settings);
+            editLabel = getString(R.string.employer_profile_edit);
+        }
+        String[] options = {editLabel, "Выйти из аккаунта"};
         new AlertDialog.Builder(this)
-                .setTitle(employer ? getString(R.string.employer_profile_settings) : "Настройки анкеты")
-                .setItems(new String[]{employer ? getString(R.string.employer_profile_edit) : "Редактировать анкету",
-                        "Выйти из аккаунта"}, (dialog, index) -> {
-                    if (index == 0) showProfileEditor();
-                    else openLoginFromProfile();
+                .setTitle(title)
+                .setItems(options, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int index) {
+                        if (index == 0) {
+                            showProfileEditor();
+                        } else {
+                            openLoginFromProfile();
+                        }
+                    }
                 })
                 .show();
     }
@@ -544,7 +625,12 @@ public class MainActivity extends AppCompatActivity {
     private void openLoginFromProfile() {
         if (sessionCookie != null) {
             String cookie = sessionCookie;
-            CompletableFuture.runAsync(() -> AuthApiClient.logout(cookie));
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    AuthApiClient.logout(cookie);
+                }
+            }).start();
         }
         startActivity(new Intent(this, AuthActivity.class));
         finish();
@@ -556,10 +642,17 @@ public class MainActivity extends AppCompatActivity {
                 loadedProfile.optString("firstName", ""), loadedProfile.optString("patronymic", ""));
         Intent share = new Intent(Intent.ACTION_SEND);
         share.setType("text/plain");
-        share.putExtra(Intent.EXTRA_TEXT, employer ? getString(R.string.employer_profile_share_text, fullName)
-                : fullName + " — анкета исполнителя в приложении «Подработка»");
-        startActivity(Intent.createChooser(share, employer ? getString(R.string.employer_profile_share)
-                : "Поделиться анкетой"));
+        String shareText;
+        String chooserTitle;
+        if (employer) {
+            shareText = getString(R.string.employer_profile_share_text, fullName);
+            chooserTitle = getString(R.string.employer_profile_share);
+        } else {
+            shareText = fullName + " — анкета исполнителя в приложении «Подработка»";
+            chooserTitle = "Поделиться анкетой";
+        }
+        share.putExtra(Intent.EXTRA_TEXT, shareText);
+        startActivity(Intent.createChooser(share, chooserTitle));
     }
 
     private void showProfileEditor() {
@@ -588,62 +681,93 @@ public class MainActivity extends AppCompatActivity {
         about.setText(profileText("about"));
         clientNotes.setText(profileText("clientNotes"));
 
+        String title = "Редактировать анкету";
+        if (employer) {
+            title = getString(R.string.employer_profile_edit);
+        }
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(employer ? getString(R.string.employer_profile_edit) : "Редактировать анкету")
+                .setTitle(title)
                 .setView(editor)
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Сохранить", null)
                 .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-            String surnameValue = surname.getText().toString().trim();
-            String firstNameValue = firstName.getText().toString().trim();
-            if (surnameValue.isEmpty()) {
-                surname.setError("Введите фамилию");
-                surname.requestFocus();
-                return;
+        dialog.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(android.content.DialogInterface ignored) {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View button) {
+                                saveProfileChanges(dialog, button, surname, firstName,
+                                        patronymic, about, clientNotes);
+                            }
+                        });
             }
-            if (firstNameValue.isEmpty()) {
-                firstName.setError("Введите имя");
-                firstName.requestFocus();
-                return;
-            }
-            JSONObject update = new JSONObject();
-            try {
-                update.put("surname", surnameValue);
-                update.put("firstName", firstNameValue);
-                update.put("patronymic", patronymic.getText().toString().trim());
-                update.put("about", about.getText().toString().trim());
-                update.put("clientNotes", clientNotes.getText().toString().trim());
-            } catch (JSONException exception) {
-                Toast.makeText(this, "Не удалось подготовить изменения", Toast.LENGTH_SHORT).show();
-                return;
-            }
+        });
+        dialog.show();
+    }
 
-            button.setEnabled(false);
-            profileExecutor.execute(() -> {
+    private void saveProfileChanges(AlertDialog dialog, View button, EditText surname,
+                                    EditText firstName, EditText patronymic,
+                                    EditText about, EditText clientNotes) {
+        String surnameValue = surname.getText().toString().trim();
+        String firstNameValue = firstName.getText().toString().trim();
+        if (surnameValue.isEmpty()) {
+            surname.setError("Введите фамилию");
+            surname.requestFocus();
+            return;
+        }
+        if (firstNameValue.isEmpty()) {
+            firstName.setError("Введите имя");
+            firstName.requestFocus();
+            return;
+        }
+
+        JSONObject update = new JSONObject();
+        try {
+            update.put("surname", surnameValue);
+            update.put("firstName", firstNameValue);
+            update.put("patronymic", patronymic.getText().toString().trim());
+            update.put("about", about.getText().toString().trim());
+            update.put("clientNotes", clientNotes.getText().toString().trim());
+        } catch (JSONException exception) {
+            Toast.makeText(this, "Не удалось подготовить изменения", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        button.setEnabled(false);
+        profileExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
                 Exception failure = null;
                 try {
                     ProfileApiClient.saveProfile(userId, update);
                 } catch (IOException exception) {
                     failure = exception;
                 }
-                Exception resultFailure = failure;
-                runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    button.setEnabled(true);
-                    if (resultFailure != null) {
-                        Toast.makeText(this, resultFailure.getMessage() == null
-                                ? "Не удалось сохранить анкету" : resultFailure.getMessage(), Toast.LENGTH_LONG).show();
-                        return;
+                final Exception resultFailure = failure;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        button.setEnabled(true);
+                        if (resultFailure != null) {
+                            String message = resultFailure.getMessage();
+                            if (message == null) {
+                                message = "Не удалось сохранить анкету";
+                            }
+                            Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        loadedProfile = updateProfileJson(loadedProfile, update);
+                        renderProfile();
+                        dialog.dismiss();
+                        Toast.makeText(MainActivity.this, "Анкета сохранена",
+                                Toast.LENGTH_SHORT).show();
                     }
-                    loadedProfile = updateProfileJson(loadedProfile, update);
-                    renderProfile();
-                    dialog.dismiss();
-                    Toast.makeText(this, "Анкета сохранена", Toast.LENGTH_SHORT).show();
                 });
-            });
-        }));
-        dialog.show();
+            }
+        });
     }
 
     private JSONObject updateProfileJson(JSONObject profile, JSONObject update) {
@@ -661,40 +785,51 @@ public class MainActivity extends AppCompatActivity {
         if (uri == null) return;
         profilePhotoButton.setEnabled(false);
         profilePhotoButton.setAlpha(0.6f);
-        profileExecutor.execute(() -> {
-            Exception failure = null;
-            byte[] photoBytes = null;
-            Bitmap newPhoto = null;
-            try {
-                photoBytes = readProfilePhoto(uri);
-                ProfileApiClient.savePhoto(userId, photoBytes);
-                newPhoto = BitmapFactory.decodeByteArray(photoBytes, 0, photoBytes.length);
-            } catch (IOException exception) {
-                failure = exception;
-            }
-            byte[] resultBytes = photoBytes;
-            Bitmap resultPhoto = newPhoto;
-            Exception resultFailure = failure;
-            runOnUiThread(() -> {
-                profilePhotoButton.setEnabled(true);
-                profilePhotoButton.setAlpha(1f);
-                if (isFinishing()) return;
-                if (resultFailure != null || resultPhoto == null) {
-                    String message = resultFailure == null ? "Не удалось обработать это изображение"
-                            : (resultFailure.getMessage() == null ? "Не удалось сохранить фото" : resultFailure.getMessage());
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-                    return;
-                }
-                profileBitmap = resultPhoto;
-                profilePhotoView.setImageTintList(null);
-                profilePhotoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                profilePhotoView.setImageBitmap(profileBitmap);
+        profileExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                Exception failure = null;
+                byte[] photoBytes = null;
+                Bitmap newPhoto = null;
                 try {
-                    loadedProfile.put("hasPhoto", resultBytes != null && resultBytes.length > 0);
-                } catch (JSONException ignored) { }
-                renderProfile();
-                Toast.makeText(this, "Фото сохранено в анкете", Toast.LENGTH_SHORT).show();
-            });
+                    photoBytes = readProfilePhoto(uri);
+                    ProfileApiClient.savePhoto(userId, photoBytes);
+                    newPhoto = BitmapFactory.decodeByteArray(photoBytes, 0, photoBytes.length);
+                } catch (IOException exception) {
+                    failure = exception;
+                }
+                final byte[] resultBytes = photoBytes;
+                final Bitmap resultPhoto = newPhoto;
+                final Exception resultFailure = failure;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        profilePhotoButton.setEnabled(true);
+                        profilePhotoButton.setAlpha(1f);
+                        if (isFinishing()) return;
+                        if (resultFailure != null || resultPhoto == null) {
+                            String message = "Не удалось обработать это изображение";
+                            if (resultFailure != null && resultFailure.getMessage() != null) {
+                                message = resultFailure.getMessage();
+                            } else if (resultFailure != null) {
+                                message = "Не удалось сохранить фото";
+                            }
+                            Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        profileBitmap = resultPhoto;
+                        profilePhotoView.setImageTintList(null);
+                        profilePhotoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        profilePhotoView.setImageBitmap(profileBitmap);
+                        try {
+                            loadedProfile.put("hasPhoto", resultBytes != null && resultBytes.length > 0);
+                        } catch (JSONException ignored) { }
+                        renderProfile();
+                        Toast.makeText(MainActivity.this, "Фото сохранено в анкете",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
         });
     }
 
@@ -975,7 +1110,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderOrderCards(int request) {
         LayoutInflater inflater = getLayoutInflater();
-        Map<Long, ImageView> pendingImages = new LinkedHashMap<>();
+        ArrayList<Long> pendingImageIds = new ArrayList<>();
+        ArrayList<ImageView> pendingImageViews = new ArrayList<>();
         for (Order order : orders) {
             View card = inflater.inflate(R.layout.item_order, orderCards, false);
             ((TextView) card.findViewById(R.id.orderDate)).setText(order.dateLabel(this, employer));
@@ -994,27 +1130,36 @@ public class MainActivity extends AppCompatActivity {
             ImageView image = card.findViewById(R.id.orderImage);
             Bitmap bitmap = orderImages.get(order.id);
             if (bitmap == null) {
-                pendingImages.put(order.id, image);
+                pendingImageIds.add(order.id);
+                pendingImageViews.add(image);
             } else {
                 image.setImageBitmap(bitmap);
                 image.setVisibility(View.VISIBLE);
             }
         }
-        if (pendingImages.isEmpty()) return;
-        imageCall = imagesExecutor.submit(() -> {
-            for (Map.Entry<Long, ImageView> pending : pendingImages.entrySet()) {
-                if (Thread.currentThread().isInterrupted()) return;
-                try {
-                    Bitmap bitmap = OrderApiClient.loadImage(pending.getKey());
-                    if (bitmap == null) continue;
-                    runOnUiThread(() -> {
-                        if (!isCurrentOrderRequest(request)) return;
-                        orderImages.put(pending.getKey(), bitmap);
-                        pending.getValue().setImageBitmap(bitmap);
-                        pending.getValue().setVisibility(View.VISIBLE);
-                    });
-                } catch (IOException ignored) {
-                    // The order stays visible if its illustration couldn't be loaded.
+        if (pendingImageIds.isEmpty()) return;
+        imageCall = imagesExecutor.submit(new Runnable() {
+            @Override
+            public void run() {
+                for (int index = 0; index < pendingImageIds.size(); index++) {
+                    if (Thread.currentThread().isInterrupted()) return;
+                    final long orderId = pendingImageIds.get(index);
+                    final ImageView imageView = pendingImageViews.get(index);
+                    try {
+                        final Bitmap bitmap = OrderApiClient.loadImage(orderId);
+                        if (bitmap == null) continue;
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!isCurrentOrderRequest(request)) return;
+                                orderImages.put(orderId, bitmap);
+                                imageView.setImageBitmap(bitmap);
+                                imageView.setVisibility(View.VISIBLE);
+                            }
+                        });
+                    } catch (IOException ignored) {
+                        // The order stays visible if its illustration couldn't be loaded.
+                    }
                 }
             }
         });

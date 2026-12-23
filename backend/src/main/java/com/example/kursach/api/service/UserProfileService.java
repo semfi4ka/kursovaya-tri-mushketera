@@ -6,6 +6,7 @@ import com.example.kursach.api.dto.UserProfileResponseDto;
 import com.example.kursach.api.entity.User;
 import com.example.kursach.api.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import static com.example.kursach.api.service.ServiceException.Reason.NOT_FOUND;
 
@@ -18,21 +19,34 @@ public class UserProfileService {
     }
 
     public UserProfileResponseDto getProfile(long userId) {
-        User profile = users.findById(userId).orElseThrow(UserProfileService::profileNotFound);
+        User profile = users.findById(userId).orElse(null);
+        if (profile == null) {
+            throw profileNotFound();
+        }
         return new UserProfileResponseDto(profile.getId(), profile.getSurname(), profile.getFirstName(),
                 profile.getPatronymic(), profile.getBirthDate(), profile.getUsername(), profile.getPhone(),
                 profile.getEmail(), profile.getAbout(), profile.getClientNotes(), profile.hasPhoto());
     }
 
+    @Transactional
     public void updateProfile(long userId, ProfileUpdateRequestDto request) {
-        int updated = users.updateProfile(userId, request.surname().trim(), request.firstName().trim(),
-                cleanOptional(request.patronymic()), cleanOptional(request.about()), cleanOptional(request.clientNotes()));
-        if (updated == 0) requireUser(userId);
+        User profile = users.findById(userId).orElse(null);
+        if (profile == null) {
+            throw profileNotFound();
+        }
+        profile.setSurname(request.surname().trim());
+        profile.setFirstName(request.firstName().trim());
+        profile.setPatronymic(cleanOptional(request.patronymic()));
+        profile.setAbout(cleanOptional(request.about()));
+        profile.setClientNotes(cleanOptional(request.clientNotes()));
+        users.save(profile);
     }
 
     public ProfilePhotoDto getPhoto(long userId) {
-        UserRepository.ProfilePhoto photo = users.findProfilePhoto(userId)
-                .orElseThrow(UserProfileService::profileNotFound);
+        UserRepository.ProfilePhoto photo = users.findProfilePhoto(userId).orElse(null);
+        if (photo == null) {
+            throw profileNotFound();
+        }
         byte[] bytes = photo.getPhotoBytes();
         if (bytes == null || bytes.length == 0) {
             throw new ServiceException(NOT_FOUND, "Фото профиля не выбрано");
@@ -59,6 +73,9 @@ public class UserProfileService {
     }
 
     private String cleanOptional(String value) {
-        return isBlank(value) ? null : value.trim();
+        if (isBlank(value)) {
+            return null;
+        }
+        return value.trim();
     }
 }

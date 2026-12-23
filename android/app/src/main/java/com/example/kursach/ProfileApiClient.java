@@ -21,8 +21,13 @@ final class ProfileApiClient {
         HttpURLConnection connection = open(profilePath(userId), "GET");
         try {
             int statusCode = connection.getResponseCode();
-            String body = readText(statusCode >= 200 && statusCode < 300
-                    ? connection.getInputStream() : connection.getErrorStream());
+            InputStream responseStream;
+            if (statusCode >= 200 && statusCode < 300) {
+                responseStream = connection.getInputStream();
+            } else {
+                responseStream = connection.getErrorStream();
+            }
+            String body = readText(responseStream);
             if (statusCode < 200 || statusCode >= 300) {
                 throw new IOException(errorMessage(body, "Не удалось загрузить анкету"));
             }

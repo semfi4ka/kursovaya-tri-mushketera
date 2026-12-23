@@ -21,8 +21,10 @@ final class ImageValidation {
         if (bytes.length > MAX_PHOTO_BYTES) {
             throw new ServiceException(PAYLOAD_TOO_LARGE, "Фото должно быть меньше 5 МБ");
         }
-        String normalizedType = contentType == null ? "" : contentType.split(";", 2)[0]
-                .trim().toLowerCase(Locale.ROOT);
+        String normalizedType = "";
+        if (contentType != null) {
+            normalizedType = contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        }
         if (!JPEG.equals(normalizedType) && !PNG.equals(normalizedType) && !WEBP.equals(normalizedType)) {
             throw new ServiceException(UNSUPPORTED_MEDIA_TYPE, "Поддерживаются JPEG, PNG и WebP");
         }
@@ -41,8 +43,11 @@ final class ImageValidation {
             return bytes.length >= 8 && (bytes[0] & 0xFF) == 0x89
                     && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G';
         }
-        return WEBP.equals(contentType) && bytes.length >= 12
+        if (WEBP.equals(contentType) && bytes.length >= 12
                 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
-                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
+            return true;
+        }
+        return false;
     }
 }

@@ -48,6 +48,9 @@ public record RegisterRequestDto(
     }
 
     private static String trim(String value) {
-        return value == null ? null : value.trim();
+        if (value == null) {
+            return null;
+        }
+        return value.trim();
     }
 }

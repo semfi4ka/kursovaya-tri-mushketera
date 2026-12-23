@@ -37,14 +37,26 @@ final class AuthApiClient {
             }
 
             int statusCode = connection.getResponseCode();
-            InputStream responseStream = statusCode >= 200 && statusCode < 300
-                    ? connection.getInputStream() : connection.getErrorStream();
+            InputStream responseStream;
+            if (statusCode >= 200 && statusCode < 300) {
+                responseStream = connection.getInputStream();
+            } else {
+                responseStream = connection.getErrorStream();
+            }
             String responseBody = readBody(responseStream);
-            JSONObject response = responseBody.isEmpty() ? new JSONObject() : new JSONObject(responseBody);
+            JSONObject response;
+            if (responseBody.isEmpty()) {
+                response = new JSONObject();
+            } else {
+                response = new JSONObject(responseBody);
+            }
 
             if (statusCode >= 200 && statusCode < 300) {
                 String header = connection.getHeaderField("Set-Cookie");
-                String cookie = header == null ? "" : header.split(";", 2)[0];
+                String cookie = "";
+                if (header != null) {
+                    cookie = header.split(";", 2)[0];
+                }
                 if (!cookie.startsWith("JSESSIONID=") || cookie.length() == "JSESSIONID=".length()) {
                     return Result.failure("Сервер не создал сессию. Проверьте запуск новой версии сервера.");
                 }

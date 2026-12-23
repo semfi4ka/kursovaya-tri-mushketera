@@ -123,4 +123,10 @@ public class User {
     public boolean hasPhoto() {
         return hasPhoto;
     }
+
+    public void setSurname(String surname) { this.surname = surname; }
+    public void setFirstName(String firstName) { this.firstName = firstName; }
+    public void setPatronymic(String patronymic) { this.patronymic = patronymic; }
+    public void setAbout(String about) { this.about = about; }
+    public void setClientNotes(String clientNotes) { this.clientNotes = clientNotes; }
 }
