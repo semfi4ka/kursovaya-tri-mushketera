@@ -977,9 +977,6 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         List<String> cityOptions = new ArrayList<>();
         cityOptions.add(getString(R.string.order_any_city));
         cityOptions.addAll(cities);
-        if (!selectedCity.isEmpty() && !cityOptions.contains(selectedCity)) {
-            cityOptions.add(selectedCity);
-        }
         ArrayAdapter<String> citiesAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, cityOptions);
         citiesAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
