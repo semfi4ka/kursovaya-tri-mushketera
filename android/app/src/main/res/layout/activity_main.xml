@@ -129,6 +129,7 @@
                     android:drawableStart="@android:drawable/ic_menu_search"
                     android:drawablePadding="12dp"
                     android:hint="Какой заказ ищете?"
+                    android:imeOptions="actionSearch"
                     android:inputType="text"
                     android:paddingHorizontal="16dp"
                     android:singleLine="true"

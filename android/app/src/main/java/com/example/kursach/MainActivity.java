@@ -8,14 +8,12 @@ import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.media.ExifInterface;
 import android.net.Uri;
-import android.os.Handler;
-import android.os.Looper;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.util.LruCache;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewStub;
+import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -67,6 +65,7 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
     private TextView mapHint;
     private TextView mapSummary;
     private boolean mapMode;
+    private String submittedQuery = "";
     private String selectedCity = "";
     private int minPrice = -1;
     private int maxPrice = -1;
@@ -78,8 +77,6 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
     private int orderRequest;
     private Future<?> ordersCall;
     private Future<?> imageCall;
-    private final Handler orderHandler = new Handler(Looper.getMainLooper());
-    private final Runnable loadOrders = this::loadOrders;
     private final Runnable refreshChats = new Runnable() {
         @Override
         public void run() {
@@ -134,17 +131,18 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         orderDetails = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
             if (result.getResultCode() != RESULT_OK || result.getData() == null) return;
             orderImages.remove(result.getData().getLongExtra(OrderDetailsActivity.EXTRA_ID, 0));
-            scheduleOrders(0);
+            loadOrders();
         });
         ActivityResultLauncher<Intent> createVacancy = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(), result -> {
                     if (result.getResultCode() != RESULT_OK) return;
                     resetOrderFilters();
+                    submittedQuery = "";
                     searchInput.setText("");
                     setMapMode(false);
                     showPage(R.id.navOrders);
                     findViewById(R.id.orderFeed).scrollTo(0, 0);
-                    scheduleOrders(0);
+                    loadOrders();
                     Toast.makeText(this, R.string.vacancy_published, Toast.LENGTH_SHORT).show();
                 });
         View addVacancy = findViewById(R.id.addVacancy);
@@ -157,6 +155,7 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
             });
         }
         if (savedInstanceState != null) {
+            submittedQuery = savedInstanceState.getString("order_query", "");
             selectedCity = savedInstanceState.getString("order_city", "");
             minPrice = savedInstanceState.getInt("order_min_price", -1);
             maxPrice = savedInstanceState.getInt("order_max_price", -1);
@@ -194,18 +193,23 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         mapSummary = findViewById(R.id.mapSummary);
         findViewById(R.id.listTab).setOnClickListener(v -> setMapMode(false));
         findViewById(R.id.mapTab).setOnClickListener(v -> setMapMode(true));
-        searchInput.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                scheduleOrders(300);
+        searchInput.setOnEditorActionListener((view, actionId, event) -> {
+            if (event != null) {
+                if (event.getKeyCode() != KeyEvent.KEYCODE_ENTER
+                        && event.getKeyCode() != KeyEvent.KEYCODE_NUMPAD_ENTER) return false;
+                if (event.getAction() != KeyEvent.ACTION_UP) return true;
+            } else if (actionId != EditorInfo.IME_ACTION_SEARCH) {
+                return false;
             }
-            @Override public void afterTextChanged(Editable s) { }
+            submittedQuery = view.getText().toString().trim();
+            loadOrders();
+            return true;
         });
         findViewById(R.id.filterButton).setOnClickListener(v -> loadFilterCities());
         boolean restoreMap = !employer && savedInstanceState != null && savedInstanceState.getBoolean(MAP_OPEN);
         if (restoreMap) prepareMap(savedInstanceState.getBundle(MAP_VIEW_STATE));
         setMapMode(restoreMap);
-        scheduleOrders(0);
+        loadOrders();
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
@@ -240,6 +244,7 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         outState.putInt(ACTIVE_PAGE, activePage);
         outState.putLong("profile_user_id", userId);
         outState.putBoolean(MAP_OPEN, mapMode);
+        outState.putString("order_query", submittedQuery);
         outState.putString("order_city", selectedCity);
         outState.putInt("order_min_price", minPrice);
         outState.putInt("order_max_price", maxPrice);
@@ -991,7 +996,7 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
                 .setPositiveButton("Применить", null)
                 .setNeutralButton("Сбросить", (ignored, which) -> {
                     resetOrderFilters();
-                    scheduleOrders(0);
+                    loadOrders();
                 })
                 .setNegativeButton("Отмена", null)
                 .create();
@@ -1019,7 +1024,7 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
                 onSiteOnly = onSiteCheckBox.isChecked();
                 minPrice = newMin;
                 maxPrice = newMax;
-                scheduleOrders(0);
+                loadOrders();
                 dialog.dismiss();
             });
         });
@@ -1041,9 +1046,8 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         return price;
     }
 
-    private void scheduleOrders(long delayMs) {
-        orderRequest++;
-        orderHandler.removeCallbacks(loadOrders);
+    private void loadOrders() {
+        int request = ++orderRequest;
         if (ordersCall != null) ordersCall.cancel(true);
         if (imageCall != null) imageCall.cancel(true);
         ordersLoaded = false;
@@ -1051,12 +1055,7 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         orderCards.removeAllViews();
         showOrdersStatus(R.string.orders_loading, null);
         updateMapOrders();
-        orderHandler.postDelayed(loadOrders, delayMs);
-    }
-
-    private void loadOrders() {
-        int request = orderRequest;
-        String query = searchInput.getText().toString().trim();
+        String query = submittedQuery;
         String city = selectedCity;
         int minimum = minPrice;
         int maximum = maxPrice;
@@ -1069,7 +1068,7 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
             } catch (IOException | JSONException failure) {
                 runOnUiThread(() -> {
                     if (isCurrentOrderRequest(request)) {
-                        showOrdersStatus(R.string.orders_load_failed, view -> scheduleOrders(0));
+                        showOrdersStatus(R.string.orders_load_failed, view -> loadOrders());
                     }
                 });
                 return;
@@ -1184,7 +1183,6 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
     @Override
     protected void onDestroy() {
         if (chatsList != null) chatsList.removeCallbacks(refreshChats);
-        orderHandler.removeCallbacks(loadOrders);
         ordersExecutor.shutdownNow();
         imagesExecutor.shutdownNow();
         chatApi.close();
